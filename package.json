@@ -1,0 +1,18 @@
+{
+  "name": "usertwin",
+  "version": "0.1.0",
+  "description": "An agent that uses your web app like a confused first-time user and reports the UX problems it hits.",
+  "type": "module",
+  "bin": { "usertwin": "bin/usertwin.js" },
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint": "eslint .",
+    "build": "node scripts/check.js"
+  },
+  "license": "MIT",
+  "dependencies": {},
+  "peerDependencies": { "playwright": ">=1.40" },
+  "peerDependenciesMeta": { "playwright": { "optional": true } },
+  "devDependencies": { "eslint": "^9.0.0", "@eslint/js": "^9.0.0", "globals": "^15.0.0" }
+}
