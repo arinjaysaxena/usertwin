@@ -15,8 +15,8 @@
 - [x] Project skeleton: ESM, node:test, eslint, CI workflow
 - [x] Persona definitions + `usertwin personas`
 - [x] Provider-neutral config (OpenAI-compatible URL/model/key, Ollama default)
-- [ ] LLM client (chat completions with image input) with injectable fetch + tests
-- [ ] Action schema: parse/validate model output (click, type, scroll, wait, back, give_up, done)
+- [x] LLM client (chat completions with image input) with injectable fetch + tests
+- [x] Action schema: parse/validate model output (click, type, scroll, wait, back, give_up, done)
 
 ## Day 2 (2026-11-21) - agent + browser
 - [ ] Browser driver interface + Playwright implementation (observe: screenshot, numbered interactive elements with bounding boxes)
