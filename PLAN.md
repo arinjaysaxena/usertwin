@@ -19,10 +19,10 @@
 - [x] Action schema: parse/validate model output (click, type, scroll, wait, back, give_up, done)
 
 ## Day 2 (2026-11-21) - agent + browser
-- [ ] Browser driver interface + Playwright implementation (observe: screenshot, numbered interactive elements with bounding boxes)
-- [ ] Prompt builder (persona, task, history, element list)
-- [ ] Agent loop with step budget, producing an event log; tested with mock driver/LLM
-- [ ] Executing actions against the driver, recording click coordinates and outcomes
+- [x] Browser driver interface + Playwright implementation (observe: screenshot, numbered interactive elements with bounding boxes)
+- [x] Prompt builder (persona, task, history, element list)
+- [x] Agent loop with step budget, producing an event log; tested with mock driver/LLM
+- [x] Executing actions against the driver, recording click coordinates and outcomes
 
 ## Day 3 (2026-11-22) - analysis + report
 - [ ] Findings detector: hesitation, wrong click (no page change), dead end, loops, give-up
