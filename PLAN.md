@@ -28,7 +28,7 @@
 - [x] Findings detector: hesitation, wrong click (no page change), dead end, loops, give-up
 - [x] Ranking: severity x frequency, deduplicated by element/page
 - [x] Heatmap aggregation of problem coordinates
-- [ ] Self-contained HTML report (timeline with screenshots, heatmap overlay, ranked list)
+- [x] Self-contained HTML report (timeline with screenshots, heatmap overlay, ranked list)
 
 ## Day 4 (2026-11-23) - ship
 - [ ] Wire CLI `run` end to end, output dir, exit codes, `--json`
