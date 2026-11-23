@@ -33,7 +33,7 @@
 ## Day 4 (2026-11-23) - ship
 - [x] Wire CLI `run` end to end, output dir, exit codes, `--json`
 - [x] Demo instructions against a bundled sample app with deliberate UX flaws
-- [ ] README (pitch, GIF recording steps, install, usage, how it works, roadmap)
-- [ ] LICENSE (MIT), polish, CI green
+- [x] README (pitch, GIF recording steps, install, usage, how it works, roadmap)
+- [x] LICENSE (MIT), polish, CI green
 
-Status: in progress
+Status: v0.1 shipped
