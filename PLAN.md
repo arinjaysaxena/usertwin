@@ -32,7 +32,7 @@
 
 ## Day 4 (2026-11-23) - ship
 - [x] Wire CLI `run` end to end, output dir, exit codes, `--json`
-- [ ] Demo instructions against a bundled sample app with deliberate UX flaws
+- [x] Demo instructions against a bundled sample app with deliberate UX flaws
 - [ ] README (pitch, GIF recording steps, install, usage, how it works, roadmap)
 - [ ] LICENSE (MIT), polish, CI green
 
