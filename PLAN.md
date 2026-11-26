@@ -1,39 +1,63 @@
 # usertwin plan
 
-**Pitch.** usertwin sends an AI "confused first-time user" into your web app. You give it a URL, a persona and a task ("sign up and invite a teammate"). A vision-capable model drives a real Chromium (Playwright), thinks aloud at every step, and records hesitations, wrong clicks, dead ends and loops. You get a self-contained HTML report: a replay timeline with screenshots, a confusion heatmap over the page, and a ranked list of UX problems with evidence. It talks to any OpenAI-compatible endpoint and defaults to local Ollama, so nothing leaves your machine unless you point it elsewhere.
+Status: v1 rebuild scheduled (TypeScript monorepo), starting 2026-12-06. Spec: [docs/DESIGN.md](docs/DESIGN.md).
 
-## v0.1 scope
-- CLI: `usertwin run <url> --persona <id> --task "<text>"`, `usertwin personas`
-- 3 built-in personas: novice, skimmer, low-vision
-- Playwright driver with numbered-element observations + screenshots
-- Agent loop with thinking-aloud, step budget, loop/dead-end detection
-- Findings detector + ranking (severity x frequency)
-- Single-file HTML report: timeline, heatmap, ranked problems
-- Tests never touch the network or a real browser (mock LLM and driver)
+v0.1 was a JavaScript prototype. v1 is a pnpm-workspace TypeScript monorepo with set-of-marks observation, objective friction signals, cross-session findings, recorded replay for UX regression tests, a React replay viewer and a GitHub Action.
 
-## Day 1 (2026-11-20) - foundations
-- [x] Project skeleton: ESM, node:test, eslint, CI workflow
-- [x] Persona definitions + `usertwin personas`
-- [x] Provider-neutral config (OpenAI-compatible URL/model/key, Ollama default)
-- [x] LLM client (chat completions with image input) with injectable fetch + tests
-- [x] Action schema: parse/validate model output (click, type, scroll, wait, back, give_up, done)
+Rules for v1:
+- Work through the milestones in order; one or two tasks per working session, each a complete, tested change.
+- v1 ships only when **every acceptance criterion** below passes and not before **2026-12-14**.
+- After v1 ships, keep going down the Roadmap section. There is always a next task.
 
-## Day 2 (2026-11-21) - agent + browser
-- [x] Browser driver interface + Playwright implementation (observe: screenshot, numbered interactive elements with bounding boxes)
-- [x] Prompt builder (persona, task, history, element list)
-- [x] Agent loop with step budget, producing an event log; tested with mock driver/LLM
-- [x] Executing actions against the driver, recording click coordinates and outcomes
+## Milestone 1: monorepo foundation (2026-12-06)
+- [ ] pnpm workspace with `packages/core`, `packages/cli`, `packages/viewer`, `packages/action`; strict tsconfig base, tsup, vitest, typescript-eslint; CI with Playwright Chromium
+- [ ] Port config, personas and the LLM client to `packages/core` in TypeScript with zod-validated model output
+- [ ] Fixture apps in `test/apps/` with deliberate UX flaws, plus a local static server for tests
 
-## Day 3 (2026-11-22) - analysis + report
-- [x] Findings detector: hesitation, wrong click (no page change), dead end, loops, give-up
-- [x] Ranking: severity x frequency, deduplicated by element/page
-- [x] Heatmap aggregation of problem coordinates
-- [x] Self-contained HTML report (timeline with screenshots, heatmap overlay, ranked list)
+## Milestone 2: observation + actions (2026-12-07)
+- [ ] Set-of-marks overlay injection and aria snapshot extraction
+- [ ] Persona device, network-throttle and low-vision rendering
+- [ ] Action executor for the full action space, with a scripted fake model for tests
 
-## Day 4 (2026-11-23) - ship
-- [x] Wire CLI `run` end to end, output dir, exit codes, `--json`
-- [x] Demo instructions against a bundled sample app with deliberate UX flaws
-- [x] README (pitch, GIF recording steps, install, usage, how it works, roadmap)
-- [x] LICENSE (MIT), polish, CI green
+## Milestone 3: effect detection (2026-12-08)
+- [ ] MutationObserver, navigation and network monitors plus a perceptual screenshot hash; classify each action's effect
+- [ ] Session trajectory recording (`.usertwin/sessions/`) with screenshots
 
-Status: v0.1 shipped
+## Milestone 4: friction signals (2026-12-09)
+- [ ] Detectors: dead click, rage click, backtrack, loop, scroll thrash, error repeat, dwell, give-up; unit tests for each
+- [ ] Port the agent loop to the new modules and delete `src/` JavaScript (repo TypeScript only)
+
+## Milestone 5: findings (2026-12-10)
+- [ ] Element fingerprinting and cross-session grouping
+- [ ] Severity scoring, evidence linking and persona quotes; axe-core correlation
+- [ ] Golden findings JSON for each fixture app
+
+## Milestone 6: viewer (2026-12-11)
+- [ ] React viewer: session list, step timeline, set-of-marks screenshots, think-aloud
+- [ ] Cursor path animation, click heatmap, findings panel, persona comparison
+- [ ] Single-file HTML build and a Playwright smoke test
+
+## Milestone 7: replay + regression (2026-12-12)
+- [ ] `usertwin replay` (model-free, by fingerprint) and `usertwin diff`
+- [ ] GitHub Action: run personas on a preview URL, diff against the baseline, post a sticky comment, optionally fail
+
+## Milestone 8: v1 release (2026-12-14)
+- [ ] CLI polish: budgets, cost estimate, progress output, exit codes
+- [ ] README rewrite with a real report screenshot, quick start, persona reference, Action usage, how it works
+- [ ] CHANGELOG, version 1.0.0, release notes
+
+### v1 acceptance criteria
+- [ ] No JavaScript sources outside build output; `tsc -b` clean in strict mode
+- [ ] Every fixture-app flaw is detected as a finding by the scripted model run
+- [ ] Replay of a recorded session reproduces the same states without a model
+- [ ] Diff correctly reports a new HIGH finding when a fixture flaw is introduced
+- [ ] Viewer builds to one HTML file that opens offline
+- [ ] CI green with Playwright Chromium
+
+## Roadmap (after v1, keep working down this list)
+- [ ] Persona authoring from a short description, with validation
+- [ ] Multi-task journeys (task chains with state carried across)
+- [ ] Firefox and WebKit support
+- [ ] Compare two URLs side by side (A/B design comparison)
+- [ ] Export findings as GitHub issues with screenshots
+- [ ] Performance: parallel sessions with browser contexts
