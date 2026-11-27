@@ -1,6 +1,6 @@
 # usertwin
 
-> Send an AI "confused first-time user" into your web app and get a ranked list of the UX problems it hits.
+> Send a synthetic "confused first-time user" into your web app and get a ranked list of the UX problems it hits.
 
 You give usertwin a URL, a persona and a task ("sign up for a free account"). A vision-capable model drives a real Chromium through Playwright, thinks aloud at every step, and records hesitations, wrong clicks, dead ends and loops. You get a single self-contained HTML report:
 
