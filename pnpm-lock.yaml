@@ -45,6 +45,10 @@ importers:
       zod:
         specifier: ^3.25.76
         version: 3.25.76
+    devDependencies:
+      playwright:
+        specifier: ^1.65.2
+        version: 1.65.2
 
 packages:
 

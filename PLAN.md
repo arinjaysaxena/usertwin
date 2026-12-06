@@ -15,7 +15,7 @@ Rules for v1:
 - [x] Fixture apps in `test/apps/` with deliberate UX flaws, plus a local static server for tests
 
 ## Milestone 2: observation + actions (2026-12-07)
-- [ ] Set-of-marks overlay injection and aria snapshot extraction
+- [x] Set-of-marks overlay injection and aria snapshot extraction
 - [ ] Persona device, network-throttle and low-vision rendering
 - [ ] Action executor for the full action space, with a scripted fake model for tests
 
