@@ -20,7 +20,7 @@ Rules for v1:
 - [x] Action executor for the full action space, with a scripted fake model for tests
 
 ## Milestone 3: effect detection (2026-12-08)
-- [ ] MutationObserver, navigation and network monitors plus a perceptual screenshot hash; classify each action's effect
+- [x] MutationObserver, navigation and network monitors plus a perceptual screenshot hash; classify each action's effect
 - [ ] Session trajectory recording (`.usertwin/sessions/`) with screenshots
 
 ## Milestone 4: friction signals (2026-12-09)
