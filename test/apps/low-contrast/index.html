@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newsletter</title>
+<style>
+  body { font: 16px system-ui; max-width: 480px; margin: 40px auto; background: #ffffff; color: #1c2430; }
+  input { width: 100%; padding: 8px; box-sizing: border-box; font-size: 16px; }
+  button { margin-top: 14px; padding: 10px 18px; font-size: 16px; background: #1459d9; color: #fff; border: 0; border-radius: 4px; }
+  /* Flaw: light grey on white, 11px. */
+  .help { color: #c8c8c8; font-size: 11px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>Join the newsletter</h1>
+<form id="join">
+  <label for="email">Email address</label>
+  <input id="email" type="email">
+  <p class="help" id="help" data-flaw="low-contrast-help">We send one email per month. Use your work address to receive the team edition.</p>
+  <button type="submit">Subscribe</button>
+</form>
+<p id="thanks" hidden>Thanks for subscribing.</p>
+<script>
+  document.getElementById('join').addEventListener('submit', function (e) {
+    e.preventDefault();
+    document.getElementById('join').hidden = true;
+    document.getElementById('thanks').hidden = false;
+  });
+</script>
+</body>
+</html>

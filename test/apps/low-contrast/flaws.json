@@ -1,0 +1,14 @@
+{
+  "app": "low-contrast",
+  "task": "Subscribe to the newsletter with a work address",
+  "flaws": [
+    {
+      "id": "low-contrast-help",
+      "kind": "low-contrast",
+      "description": "Helper text that tells users to use a work address is light grey on white and 11px.",
+      "expectedSignals": ["dwell"],
+      "colors": { "foreground": "#c8c8c8", "background": "#ffffff" },
+      "axeRule": "color-contrast"
+    }
+  ]
+}

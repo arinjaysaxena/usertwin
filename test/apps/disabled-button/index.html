@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout</title>
+<style>
+  body { font: 16px system-ui; max-width: 440px; margin: 40px auto; color: #1c2430; }
+  label { display: block; margin: 12px 0 4px; }
+  input[type=text] { width: 100%; padding: 8px; box-sizing: border-box; font-size: 16px; }
+  .terms { font-size: 12px; color: #4b5563; margin-top: 20px; }
+  button { margin-top: 18px; padding: 10px 18px; font-size: 16px; background: #1459d9; color: #fff; border: 0; border-radius: 4px; }
+  button:disabled { background: #cfd6e4; color: #6b7280; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<h1>Checkout</h1>
+<form id="checkout">
+  <label for="name">Full name</label>
+  <input id="name" type="text">
+  <label for="card">Card number</label>
+  <input id="card" type="text" inputmode="numeric">
+  <div class="terms"><input id="terms" type="checkbox"> <label for="terms" style="display:inline">I accept the terms</label></div>
+  <!-- Flaw: disabled until the (tiny) terms box is ticked, with no explanation. -->
+  <button id="continue" type="submit" data-flaw="disabled-continue" disabled>Continue</button>
+</form>
+<p id="done" hidden>Order placed.</p>
+<script>
+  var terms = document.getElementById('terms');
+  var btn = document.getElementById('continue');
+  terms.addEventListener('change', function () { btn.disabled = !terms.checked; });
+  document.getElementById('checkout').addEventListener('submit', function (e) {
+    e.preventDefault();
+    document.getElementById('checkout').hidden = true;
+    document.getElementById('done').hidden = false;
+  });
+</script>
+</body>
+</html>

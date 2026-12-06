@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teamly - Team workspace</title>
+<style>
+  body { font: 16px system-ui; margin: 0; color: #1c2430; }
+  section { padding: 28px 20px; border-bottom: 1px solid #e3e7ec; }
+  section.tall { min-height: 560px; }
+  h1 { margin: 0 0 12px; }
+  .cta { display: inline-block; padding: 14px 24px; background: #1459d9; color: #fff; border: 0; border-radius: 6px; font-size: 18px; }
+</style>
+</head>
+<body>
+<section class="tall"><h1>Teamly</h1><p>Plan, chat and ship together. Everything your team needs in one place.</p></section>
+<section class="tall"><h2>Features</h2><p>Boards, docs, chat and calendars, all connected.</p></section>
+<section class="tall"><h2>Loved by teams</h2><p>"We cut meetings in half." - A happy customer</p></section>
+<section>
+  <h2>Ready to start?</h2>
+  <button class="cta" data-flaw="below-fold-cta" id="invite" type="button">Invite a teammate</button>
+  <p id="invited" hidden>Invitation sent.</p>
+</section>
+<script>
+  document.getElementById('invite').addEventListener('click', function () {
+    document.getElementById('invited').hidden = false;
+  });
+</script>
+</body>
+</html>

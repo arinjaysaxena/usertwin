@@ -1,0 +1,12 @@
+{
+  "app": "below-fold",
+  "task": "Invite a teammate",
+  "flaws": [
+    {
+      "id": "below-fold-cta",
+      "kind": "below-the-fold",
+      "description": "The only call to action sits below three screens of marketing content, so phone-sized viewports never see it without scrolling.",
+      "expectedSignals": ["scroll-thrash", "give-up"]
+    }
+  ]
+}

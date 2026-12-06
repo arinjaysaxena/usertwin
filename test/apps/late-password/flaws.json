@@ -1,0 +1,12 @@
+{
+  "app": "late-password",
+  "task": "Create an account",
+  "flaws": [
+    {
+      "id": "late-password-rules",
+      "kind": "late-validation",
+      "description": "Password requirements are shown only after a failed submit, so users repeat the same error.",
+      "expectedSignals": ["error-repeat"]
+    }
+  ]
+}
