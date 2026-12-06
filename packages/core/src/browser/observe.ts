@@ -1,4 +1,6 @@
 import type { Page } from 'playwright';
+import type { Persona } from '../personas.js';
+import { withVision } from './persona-env.js';
 import {
   OVERLAY_ID,
   REGISTRY_KEY,
@@ -30,6 +32,8 @@ export interface ObserveOptions {
   maxMarks?: number;
   /** Draw numbered boxes on the screenshot. Defaults to true. */
   drawMarks?: boolean;
+  /** `low` blurs and dims the screenshot like a low-vision user would see it. Defaults to normal. */
+  vision?: Persona['vision'];
 }
 
 /** Number the visible interactive elements, optionally drawing the overlay. */
@@ -62,7 +66,7 @@ export async function observe(page: Page, options: ObserveOptions = {}): Promise
   const scan = await markElements(page, options);
   let screenshot: Buffer;
   try {
-    screenshot = await page.screenshot({ type: 'png' });
+    screenshot = await withVision(page, options.vision ?? 'normal', () => page.screenshot({ type: 'png' }));
   } finally {
     await page.evaluate((id) => {
       document.getElementById(id)?.remove();

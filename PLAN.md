@@ -16,7 +16,7 @@ Rules for v1:
 
 ## Milestone 2: observation + actions (2026-12-07)
 - [x] Set-of-marks overlay injection and aria snapshot extraction
-- [ ] Persona device, network-throttle and low-vision rendering
+- [x] Persona device, network-throttle and low-vision rendering
 - [ ] Action executor for the full action space, with a scripted fake model for tests
 
 ## Milestone 3: effect detection (2026-12-08)
