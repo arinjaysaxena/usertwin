@@ -2,9 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadConfig } from './config.js';
-import { getPersona, listPersonas } from './personas.js';
-import { createLlm } from './llm.js';
+import { loadConfig, getPersona, listPersonas, createLlm } from '@usertwin/core';
 import { createPlaywrightDriver } from './driver.js';
 import { runAgent } from './agent.js';
 import { analyze } from './analysis.js';

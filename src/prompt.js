@@ -1,6 +1,6 @@
 // Builds the chat messages for one step of the simulated user.
 import { ACTION_TYPES } from './actions.js';
-import { imagePart } from './llm.js';
+import { imagePart } from '@usertwin/core';
 
 export function systemPrompt(persona, task) {
   return [

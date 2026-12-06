@@ -1,18 +1,37 @@
 {
-  "name": "usertwin",
+  "name": "usertwin-workspace",
+  "private": true,
   "version": "0.1.0",
-  "description": "An agent that uses your web app like a confused first-time user and reports the UX problems it hits.",
   "type": "module",
-  "bin": { "usertwin": "bin/usertwin.js" },
-  "engines": { "node": ">=20" },
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "test": "node --test test/*.test.js",
-    "lint": "eslint .",
-    "build": "node scripts/check.js"
+    "build": "pnpm -r --workspace-concurrency=1 build && node scripts/check.js",
+    "typecheck": "tsc -b",
+    "test": "pnpm -r test && pnpm test:legacy",
+    "test:legacy": "node --test test/*.test.js",
+    "lint": "eslint ."
   },
   "license": "MIT",
-  "dependencies": {},
-  "peerDependencies": { "playwright": ">=1.40" },
-  "peerDependenciesMeta": { "playwright": { "optional": true } },
-  "devDependencies": { "eslint": "^9.0.0", "@eslint/js": "^9.0.0", "globals": "^15.0.0" }
+  "dependencies": {
+    "@usertwin/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "@types/node": "^22.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0",
+    "playwright": "^1.65.2",
+    "tsup": "^8.5.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.40.0",
+    "vitest": "^3.2.4"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
 }

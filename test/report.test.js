@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/analysis.js';
 import { renderReport } from '../src/report.js';
-import { PERSONAS } from '../src/personas.js';
+import { PERSONAS } from '@usertwin/core';
 
 const events = [
   { step: 1, url: 'http://a/', title: 'Home <x>', screenshot: 'AAAA', thought: 'where is "signup"?', confidence: 0.2,

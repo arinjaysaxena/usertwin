@@ -41,7 +41,7 @@ usertwin personas
 usertwin run https://your-app.example --task "sign up and invite a teammate" --persona novice
 ```
 
-Options: `--persona novice|skimmer|low-vision`, `--out usertwin-report`, `--max-steps 25`, `--model`, `--base-url`, `--headed`, `--json`.
+Options: `--persona novice|skimmer|low-vision|mobile-impatient`, `--out usertwin-report`, `--max-steps 25`, `--model`, `--base-url`, `--headed`, `--json`.
 
 Configuration via environment: `USERTWIN_BASE_URL` (default `http://localhost:11434/v1`), `USERTWIN_MODEL` (default `llava`), `USERTWIN_API_KEY`, `USERTWIN_MAX_STEPS`.
 

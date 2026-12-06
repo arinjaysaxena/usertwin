@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runAgent } from '../src/agent.js';
 import { buildMessages } from '../src/prompt.js';
-import { PERSONAS } from '../src/personas.js';
+import { PERSONAS } from '@usertwin/core';
 
 function mockDriver(pages) {
   let i = 0;

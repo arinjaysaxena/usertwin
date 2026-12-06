@@ -26,7 +26,7 @@ const capture = () => {
 test('personas lists built-ins', async () => {
   const c = capture();
   assert.equal(await main(['personas'], c), 0);
-  assert.equal(c.lines.length, 3);
+  assert.equal(c.lines.length, 4);
 });
 
 test('run writes report and summary, exits 1 when the user gives up', async () => {
