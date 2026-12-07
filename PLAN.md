@@ -28,8 +28,9 @@ Rules for v1:
 - [x] Port the agent loop to the new modules and delete `src/` JavaScript (repo TypeScript only)
 
 ## Milestone 5: findings (2026-12-10)
-- [ ] Element fingerprinting and cross-session grouping
-- [ ] Severity scoring, evidence linking and persona quotes; axe-core correlation
+- [x] Element fingerprinting and cross-session grouping
+- [ ] Severity scoring, evidence linking and persona quotes
+- [ ] axe-core correlation
 - [ ] Golden findings JSON for each fixture app
 
 ## Milestone 6: viewer (2026-12-11)
