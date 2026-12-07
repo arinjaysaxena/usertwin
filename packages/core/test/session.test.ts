@@ -1,0 +1,170 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Browser } from 'playwright';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  LlmError,
+  SessionRecorder,
+  getPersona,
+  launchChromium,
+  loadTrajectory,
+  openPersonaSession,
+  runSession,
+  serveStatic,
+  ScriptedModel,
+  type Action,
+  type ChatMessage,
+  type Llm,
+  type Persona,
+  type StaticServer,
+} from '../src/index.js';
+
+const APPS = fileURLToPath(new URL('../../../test/apps/', import.meta.url));
+
+let server: StaticServer;
+let browser: Browser;
+let dir: string;
+beforeAll(async () => {
+  server = await serveStatic(APPS);
+  browser = await launchChromium();
+});
+afterAll(async () => {
+  await browser.close();
+  await server.close();
+});
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'usertwin-session-'));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+const say = (a: Record<string, unknown>): Action => ({ think_aloud: 'hmm', ...a }) as Action;
+
+/** A deterministic policy that finds controls by their label in the prompt, like a very literal user. */
+function policy(decide: (controls: Map<string, number>, turn: number) => Action): Llm {
+  let turn = 0;
+  return {
+    chat(messages: ChatMessage[]): Promise<string> {
+      const user = messages[1]?.content;
+      const text = Array.isArray(user) ? user.map((p) => (p.type === 'text' ? p.text : '')).join('') : String(user);
+      const controls = new Map<string, number>();
+      for (const m of text.matchAll(/^\[(\d+)\] \w+ "([^"]*)"/gm)) controls.set(m[2] ?? '', Number(m[1]));
+      return Promise.resolve(JSON.stringify(decide(controls, turn++)));
+    },
+  };
+}
+
+async function run(app: string, llm: Llm, persona: Persona = getPersona('novice'), maxSteps = 12) {
+  const env = await openPersonaSession(browser, persona);
+  try {
+    const recorder = await SessionRecorder.start(dir, { task: 'Complete the checkout', startUrl: `${server.url}/${app}/`, persona: persona.id });
+    return await runSession({ page: env.page, llm, persona, task: 'Complete the checkout', startUrl: `${server.url}/${app}/`, recorder, maxSteps });
+  } finally {
+    await env.close();
+  }
+}
+
+describe('runSession', () => {
+  it('completes the disabled-button flow when the user finds the checkbox', async () => {
+    const llm = policy((c, turn) => {
+      const steps: Action[] = [
+        say({ action: 'type', mark: c.get('Full name'), text: 'Ada Lovelace' }),
+        say({ action: 'click', mark: c.get('I accept the terms') ?? c.get('') }),
+        say({ action: 'click', mark: c.get('Continue') }),
+        say({ action: 'done', summary: 'Order placed' }),
+      ];
+      return steps[turn] ?? say({ action: 'give_up', reason: 'script ended' });
+    });
+    const { trajectory, signals } = await run('disabled-button', llm);
+    expect(trajectory.status).toBe('done');
+    expect(trajectory.endReason).toBe('Order placed');
+    expect(trajectory.steps.map((s) => s.action.action)).toEqual(['type', 'click', 'click', 'done']);
+    expect(trajectory.steps[0]?.effect?.kind).toBe('input');
+    expect(trajectory.steps[2]?.effect?.kind).not.toBe('none');
+    expect(signals.filter((s) => s.kind === 'dead_click')).toHaveLength(0);
+    const onDisk = await loadTrajectory(join(dir, `${trajectory.id}.json`));
+    expect(onDisk.status).toBe('done');
+  });
+
+  it('turns clicking a disabled button into dead clicks, a rage burst and a give-up', async () => {
+    const llm = policy((c, turn) =>
+      turn < 3 ? say({ action: 'click', mark: c.get('Continue') }) : say({ action: 'give_up', reason: 'the button does nothing' }),
+    );
+    const { trajectory, signals } = await run('disabled-button', llm);
+    expect(trajectory.status).toBe('gave_up');
+    const kinds = new Set(signals.map((s) => s.kind));
+    expect(kinds).toContain('dead_click');
+    expect(kinds).toContain('rage_click');
+    expect(kinds).toContain('give_up');
+    expect(trajectory.steps.slice(0, 3).every((s) => s.effect?.kind === 'none')).toBe(true);
+  });
+
+  it('ends as budget when the persona runs out of patience', async () => {
+    const llm = policy(() => say({ action: 'wait' }));
+    const persona: Persona = { ...getPersona('novice'), patience: 2 };
+    const { trajectory, signals } = await run('disabled-button', llm, persona);
+    expect(trajectory.status).toBe('budget');
+    expect(trajectory.steps).toHaveLength(2);
+    expect(signals.map((s) => s.kind)).toContain('give_up');
+  });
+
+  it('honours the smaller of maxSteps and patience', async () => {
+    const llm = policy(() => say({ action: 'wait' }));
+    const { trajectory } = await run('disabled-button', llm, getPersona('novice'), 1);
+    expect(trajectory.steps).toHaveLength(1);
+    expect(trajectory.status).toBe('budget');
+  });
+
+  it('records an agent error, never a silent skip, when the model keeps replying with junk', async () => {
+    const model = new ScriptedModel([{ raw: 'I think I will click it' }, { raw: 'still no JSON' }]);
+    const { trajectory } = await run('disabled-button', model);
+    expect(trajectory.status).toBe('agent_error');
+    expect(trajectory.endReason).toMatch(/invalid after retry/);
+    expect(trajectory.steps).toHaveLength(0);
+    expect(model.requests).toHaveLength(2);
+  });
+
+  it('records an invalid action as a failed step the model sees next turn', async () => {
+    let secondPrompt = '';
+    const llm: Llm = {
+      chat(messages) {
+        const user = messages[1]?.content;
+        const text = Array.isArray(user) ? user.map((p) => (p.type === 'text' ? p.text : '')).join('') : '';
+        if (text.includes('What you have done so far')) {
+          secondPrompt = text;
+          return Promise.resolve(JSON.stringify(say({ action: 'give_up', reason: 'confused' })));
+        }
+        return Promise.resolve(JSON.stringify(say({ action: 'click', mark: 99 })));
+      },
+    };
+    const { trajectory } = await run('disabled-button', llm);
+    expect(trajectory.steps[0]?.outcome.ok).toBe(false);
+    expect(secondPrompt).toContain('could not be done');
+    expect(trajectory.status).toBe('gave_up');
+  });
+
+  it('records an unreachable model (LlmError) as an agent error', async () => {
+    const llm: Llm = { chat: () => Promise.reject(new LlmError('model endpoint unreachable')) };
+    const { trajectory } = await run('disabled-button', llm);
+    expect(trajectory.status).toBe('agent_error');
+    expect(trajectory.endReason).toBe('model endpoint unreachable');
+  });
+
+  it('rethrows unexpected failures but still leaves a finished trajectory on disk', async () => {
+    const llm: Llm = { chat: () => Promise.reject(new TypeError('boom')) };
+    await expect(run('disabled-button', llm)).rejects.toThrow('boom');
+    const files = await loadTrajectoryIds();
+    expect(files).toHaveLength(1);
+    const saved = await loadTrajectory(join(dir, files[0] ?? 'missing.json'));
+    expect(saved.status).toBe('agent_error');
+    expect(saved.endReason).toBe('boom');
+  });
+});
+
+async function loadTrajectoryIds(): Promise<string[]> {
+  const { readdir } = await import('node:fs/promises');
+  return (await readdir(dir)).filter((f) => f.endsWith('.json'));
+}
