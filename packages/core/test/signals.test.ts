@@ -1,0 +1,225 @@
+import { describe, expect, it } from 'vitest';
+import {
+  countSignals,
+  detectBacktracks,
+  detectDeadClicks,
+  detectDwell,
+  detectErrorRepeats,
+  detectGiveUp,
+  detectLoops,
+  detectRageClicks,
+  detectScrollThrash,
+  detectSignals,
+  type Action,
+  type RecordedEffect,
+  type Trajectory,
+  type TrajectoryStep,
+} from '../src/index.js';
+
+const T0 = Date.parse('2026-12-07T10:00:00.000Z');
+
+function effect(kind: RecordedEffect['kind'], newMessages: string[] = []): RecordedEffect {
+  return {
+    kind,
+    evidence: {
+      urlBefore: 'http://x/a',
+      urlAfter: 'http://x/a',
+      navigations: 0,
+      mutations: 0,
+      inputEvents: 0,
+      requests: 0,
+      hashDistance: 0,
+      scrollBefore: 0,
+      scrollAfter: 0,
+      newMessages,
+    },
+    messages: newMessages,
+  };
+}
+
+interface StepSpec {
+  action: Action;
+  at?: number;
+  hash?: string;
+  url?: string;
+  effect?: RecordedEffect;
+  durationMs?: number;
+  ok?: boolean;
+}
+
+function session(specs: StepSpec[], over: Partial<Trajectory> = {}): Trajectory {
+  const steps: TrajectoryStep[] = specs.map((s, index) => ({
+    index,
+    url: s.url ?? 'http://x/a',
+    title: 't',
+    screenshot: `s/step-${String(index)}.png`,
+    viewport: { width: 100, height: 100 },
+    scrollY: 0,
+    marks: [
+      { mark: 0, tag: 'button', role: 'button', name: 'Continue', state: {}, box: { x: 0, y: 0, w: 1, h: 1 }, selector: '#go' },
+      { mark: 1, tag: 'a', role: 'link', name: 'Home', state: {}, box: { x: 0, y: 0, w: 1, h: 1 }, selector: '#home' },
+    ],
+    action: s.action,
+    outcome: { ok: s.ok ?? true, detail: 'ok' },
+    ...(s.effect ? { effect: s.effect } : {}),
+    stateHash: s.hash ?? `h${String(index)}`,
+    startedAt: new Date(T0 + (s.at ?? index * 1000)).toISOString(),
+    durationMs: s.durationMs ?? 100,
+  }));
+  return { version: 1, id: 's1', task: 't', startUrl: 'http://x/a', persona: 'novice', startedAt: new Date(T0).toISOString(), status: 'done', steps, ...over };
+}
+
+const click = (mark = 0, think = 'ok'): Action => ({ action: 'click', mark, think_aloud: think });
+const scroll = (direction: 'up' | 'down'): Action => ({ action: 'scroll', direction, amount: 400, think_aloud: 'looking' });
+
+describe('dead clicks', () => {
+  it('flags only clicks that ran and had no effect', () => {
+    const s = session([
+      { action: click(), effect: effect('none') },
+      { action: click(), effect: effect('navigation') },
+      { action: click(), effect: effect('none'), ok: false },
+      { action: scroll('down'), effect: effect('none') },
+    ]);
+    const out = detectDeadClicks(s);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ kind: 'dead_click', steps: [0], target: { selector: '#go', name: 'Continue' } });
+  });
+});
+
+describe('rage clicks', () => {
+  it('needs 3 clicks on one element inside the window and reports one burst', () => {
+    const s = session([
+      { action: click(), at: 0 },
+      { action: click(), at: 800 },
+      { action: click(), at: 1600 },
+      { action: click(), at: 2200 },
+    ]);
+    const out = detectRageClicks(s);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.steps).toEqual([0, 1, 2, 3]);
+    expect(out[0]?.detail).toContain('4 rapid clicks on button "Continue"');
+  });
+
+  it('ignores slow clicks and clicks spread over different elements', () => {
+    expect(detectRageClicks(session([{ action: click(), at: 0 }, { action: click(), at: 3000 }, { action: click(), at: 6000 }]))).toEqual([]);
+    expect(detectRageClicks(session([{ action: click(0), at: 0 }, { action: click(1), at: 100 }, { action: click(0), at: 200 }]))).toEqual([]);
+  });
+
+  it('reports two separate bursts separately', () => {
+    const times = [0, 100, 200, 20000, 20100, 20200];
+    const out = detectRageClicks(session(times.map((at) => ({ action: click(), at }))));
+    expect(out.map((o) => o.steps)).toEqual([[0, 1, 2], [3, 4, 5]]);
+  });
+});
+
+describe('backtracks and loops', () => {
+  it('counts back() and a return to an earlier state once each', () => {
+    const s = session([
+      { action: click(), hash: 'A' },
+      { action: click(), hash: 'B' },
+      { action: { action: 'back', think_aloud: 'oops' }, hash: 'C' },
+      { action: click(), hash: 'B' },
+      { action: click(), hash: 'A' },
+    ]);
+    const out = detectBacktracks(s);
+    expect(out.map((o) => o.steps)).toEqual([[2], [0, 4]]);
+  });
+
+  it('does not treat staying on the same state as a backtrack', () => {
+    expect(detectBacktracks(session([{ action: click(), hash: 'A' }, { action: click(), hash: 'A' }]))).toEqual([]);
+  });
+
+  it('flags a state visited three times', () => {
+    const s = session([
+      { action: click(), hash: 'A' },
+      { action: click(), hash: 'B' },
+      { action: click(), hash: 'A' },
+      { action: click(), hash: 'B' },
+      { action: click(), hash: 'A' },
+    ]);
+    const out = detectLoops(s);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.steps).toEqual([0, 2, 4]);
+    expect(detectLoops(session([{ action: click(), hash: 'A' }, { action: click(), hash: 'A' }]))).toEqual([]);
+  });
+});
+
+describe('scroll thrash', () => {
+  it('needs alternating directions with nothing between', () => {
+    const s = session([{ action: scroll('down') }, { action: scroll('up') }, { action: scroll('down') }, { action: click() }]);
+    expect(detectScrollThrash(s).map((o) => o.steps)).toEqual([[0, 1, 2]]);
+  });
+
+  it('does not flag steady scrolling or an interrupted sequence', () => {
+    expect(detectScrollThrash(session([{ action: scroll('down') }, { action: scroll('down') }, { action: scroll('down') }]))).toEqual([]);
+    expect(detectScrollThrash(session([{ action: scroll('down') }, { action: scroll('up') }, { action: click() }, { action: scroll('down') }]))).toEqual([]);
+  });
+});
+
+describe('error repeats', () => {
+  it('flags the second sighting of the same message once', () => {
+    const s = session([
+      { action: click(), effect: effect('validation', ['Password too short']) },
+      { action: click(), effect: effect('validation', ['Email invalid']) },
+      { action: click(), effect: effect('validation', ['Password too short']) },
+      { action: click(), effect: effect('validation', ['Password too short']) },
+    ]);
+    const out = detectErrorRepeats(s);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ kind: 'error_repeat', steps: [0, 2] });
+  });
+});
+
+describe('dwell', () => {
+  it('needs both confusion and an above-median step', () => {
+    const confused = 'Hmm, I am not sure where to go';
+    const s = session([
+      { action: click(0, confused), durationMs: 5000 },
+      { action: click(0, 'Clicking next'), durationMs: 6000 },
+      { action: click(0, confused), durationMs: 100 },
+      { action: click(0, 'fine'), durationMs: 200 },
+    ]);
+    expect(detectDwell(s).map((o) => o.steps)).toEqual([[0]]);
+  });
+
+  it('is silent for a single step', () => {
+    expect(detectDwell(session([{ action: click(0, 'I am confused'), durationMs: 9000 }]))).toEqual([]);
+  });
+});
+
+describe('give up', () => {
+  it('reports give_up and budget exhaustion with the reason', () => {
+    const a = detectGiveUp(session([{ action: click() }], { status: 'gave_up', endReason: 'cannot find invite' }));
+    expect(a[0]).toMatchObject({ kind: 'give_up', steps: [0], detail: 'gave up: cannot find invite' });
+    expect(detectGiveUp(session([{ action: click() }], { status: 'budget' }))[0]?.detail).toBe('ran out of budget');
+    expect(detectGiveUp(session([{ action: click() }], { status: 'done' }))).toEqual([]);
+  });
+
+  it('does not invent a step for an empty session', () => {
+    expect(detectGiveUp(session([], { status: 'gave_up' }))[0]?.steps).toEqual([]);
+  });
+});
+
+describe('detectSignals', () => {
+  it('combines detectors in step order and counts them', () => {
+    const s = session(
+      [
+        { action: click(), at: 0, effect: effect('none') },
+        { action: click(), at: 100, effect: effect('none') },
+        { action: click(), at: 200, effect: effect('none') },
+        { action: { action: 'give_up', reason: 'stuck', think_aloud: 'no idea' }, at: 5000 },
+      ],
+      { status: 'gave_up', endReason: 'stuck' },
+    );
+    const signals = detectSignals(s);
+    expect(countSignals(signals)).toEqual({ dead_click: 3, rage_click: 1, give_up: 1 });
+    expect(signals[0]?.steps[0]).toBe(0);
+    expect(signals.at(-1)?.kind).toBe('give_up');
+  });
+
+  it('honours option overrides', () => {
+    const s = session([{ action: click(), at: 0 }, { action: click(), at: 100 }]);
+    expect(detectSignals(s)).toEqual([]);
+    expect(detectSignals(s, { rageClicks: 2 }).map((x) => x.kind)).toEqual(['rage_click']);
+  });
+});

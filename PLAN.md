@@ -24,7 +24,7 @@ Rules for v1:
 - [x] Session trajectory recording (`.usertwin/sessions/`) with screenshots
 
 ## Milestone 4: friction signals (2026-12-09)
-- [ ] Detectors: dead click, rage click, backtrack, loop, scroll thrash, error repeat, dwell, give-up; unit tests for each
+- [x] Detectors: dead click, rage click, backtrack, loop, scroll thrash, error repeat, dwell, give-up; unit tests for each
 - [ ] Port the agent loop to the new modules and delete `src/` JavaScript (repo TypeScript only)
 
 ## Milestone 5: findings (2026-12-10)

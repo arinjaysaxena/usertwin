@@ -1,0 +1,250 @@
+import type { RecordedMark, Trajectory, TrajectoryStep } from '../trajectory/schema.js';
+
+export type SignalKind =
+  | 'dead_click'
+  | 'rage_click'
+  | 'backtrack'
+  | 'loop'
+  | 'scroll_thrash'
+  | 'error_repeat'
+  | 'dwell'
+  | 'give_up';
+
+/** Relative importance of each signal when findings are scored. */
+export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
+  dead_click: 2,
+  rage_click: 4,
+  backtrack: 1,
+  loop: 3,
+  scroll_thrash: 2,
+  error_repeat: 3,
+  dwell: 1,
+  give_up: 5,
+};
+
+export interface SignalTarget {
+  role: string;
+  name: string;
+  selector: string;
+}
+
+export interface FrictionSignal {
+  kind: SignalKind;
+  /** Indices of the steps that evidence the signal, ascending. */
+  steps: number[];
+  target?: SignalTarget;
+  detail: string;
+  weight: number;
+}
+
+export interface DetectorOptions {
+  /** Clicks on one element needed to count as rage clicking. */
+  rageClicks: number;
+  /** Window in which those clicks must fall. */
+  rageWindowMs: number;
+  /** Visits to the same state needed to call it a loop. */
+  loopVisits: number;
+  /** Alternating scroll actions needed to call it thrash. */
+  thrashScrolls: number;
+  /** Matches think-aloud text that expresses confusion. */
+  confusion: RegExp;
+}
+
+export const DEFAULT_DETECTOR_OPTIONS: DetectorOptions = {
+  rageClicks: 3,
+  rageWindowMs: 4000,
+  loopVisits: 3,
+  thrashScrolls: 3,
+  confusion:
+    /\b(confus\w*|unclear|not sure|unsure|don'?t understand|do not understand|can'?t find|cannot find|can'?t see|no idea|where (is|do|can)|lost|stuck|hmm+|puzzl\w*|strange|weird)\b/i,
+};
+
+function signal(kind: SignalKind, steps: number[], detail: string, target?: SignalTarget): FrictionSignal {
+  return { kind, steps, detail, weight: SIGNAL_WEIGHTS[kind], ...(target ? { target } : {}) };
+}
+
+/** The element a mark-based action pointed at, as it looked on that step. */
+export function targetOf(step: TrajectoryStep): SignalTarget | undefined {
+  const a = step.action;
+  if (a.action !== 'click' && a.action !== 'type' && a.action !== 'select') return undefined;
+  const mark: RecordedMark | undefined = step.marks.find((m) => m.mark === a.mark);
+  return mark ? { role: mark.role, name: mark.name, selector: mark.selector } : undefined;
+}
+
+function label(target: SignalTarget | undefined): string {
+  if (!target) return 'an element';
+  return target.name ? `${target.role} "${target.name}"` : target.role;
+}
+
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
+
+/** A click that landed (the action ran) but changed nothing a user could see or that left the browser. */
+export function detectDeadClicks(session: Trajectory): FrictionSignal[] {
+  const out: FrictionSignal[] = [];
+  for (const step of session.steps) {
+    if (step.action.action !== 'click' || !step.outcome.ok || step.effect?.kind !== 'none') continue;
+    const target = targetOf(step);
+    out.push(signal('dead_click', [step.index], `click on ${label(target)} had no observable effect`, target));
+  }
+  return out;
+}
+
+/** Repeated clicks on one element in quick succession; one signal per burst. */
+export function detectRageClicks(session: Trajectory, options: DetectorOptions = DEFAULT_DETECTOR_OPTIONS): FrictionSignal[] {
+  const byElement = new Map<string, { step: TrajectoryStep; at: number; target: SignalTarget }[]>();
+  for (const step of session.steps) {
+    if (step.action.action !== 'click' || !step.outcome.ok) continue;
+    const target = targetOf(step);
+    if (!target) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const list = byElement.get(key) ?? [];
+    list.push({ step, at: Date.parse(step.startedAt), target });
+    byElement.set(key, list);
+  }
+  const out: FrictionSignal[] = [];
+  for (const clicks of byElement.values()) {
+    let i = 0;
+    while (i < clicks.length) {
+      const first = clicks[i];
+      if (!first) break;
+      let j = i;
+      while (j + 1 < clicks.length && (clicks[j + 1]?.at ?? Infinity) - first.at <= options.rageWindowMs) j++;
+      const count = j - i + 1;
+      if (count >= options.rageClicks) {
+        const burst = clicks.slice(i, j + 1);
+        out.push(
+          signal('rage_click', burst.map((c) => c.step.index), `${String(count)} rapid clicks on ${label(first.target)}`, first.target),
+        );
+        i = j + 1;
+      } else i++;
+    }
+  }
+  return out.sort((a, b) => (a.steps[0] ?? 0) - (b.steps[0] ?? 0));
+}
+
+/** `back()` calls and returns to a state seen earlier (other than by pressing back, which is already counted). */
+export function detectBacktracks(session: Trajectory): FrictionSignal[] {
+  const out: FrictionSignal[] = [];
+  const seen = new Map<string, number>();
+  session.steps.forEach((step, i) => {
+    const prev = session.steps[i - 1];
+    if (step.action.action === 'back') {
+      out.push(signal('backtrack', [step.index], 'pressed back'));
+    } else if (prev && prev.action.action !== 'back' && prev.stateHash !== step.stateHash) {
+      const earlier = seen.get(step.stateHash);
+      if (earlier !== undefined) {
+        out.push(signal('backtrack', [earlier, step.index], `returned to ${pathOf(step.url)} seen at step ${String(earlier + 1)}`));
+      }
+    }
+    if (!seen.has(step.stateHash)) seen.set(step.stateHash, step.index);
+  });
+  return out;
+}
+
+/** The same page state visited several times: the user is going round in circles. */
+export function detectLoops(session: Trajectory, options: DetectorOptions = DEFAULT_DETECTOR_OPTIONS): FrictionSignal[] {
+  const visits = new Map<string, TrajectoryStep[]>();
+  for (const step of session.steps) visits.set(step.stateHash, [...(visits.get(step.stateHash) ?? []), step]);
+  const out: FrictionSignal[] = [];
+  for (const steps of visits.values()) {
+    const first = steps[0];
+    if (!first || steps.length < options.loopVisits) continue;
+    out.push(signal('loop', steps.map((s) => s.index), `same state on ${pathOf(first.url)} visited ${String(steps.length)} times`));
+  }
+  return out.sort((a, b) => (a.steps[0] ?? 0) - (b.steps[0] ?? 0));
+}
+
+/** Scroll up/down/up with nothing else in between. */
+export function detectScrollThrash(session: Trajectory, options: DetectorOptions = DEFAULT_DETECTOR_OPTIONS): FrictionSignal[] {
+  const out: FrictionSignal[] = [];
+  let run: TrajectoryStep[] = [];
+  const flush = (): void => {
+    if (run.length >= options.thrashScrolls) {
+      out.push(signal('scroll_thrash', run.map((s) => s.index), `scrolled back and forth ${String(run.length)} times without acting`));
+    }
+    run = [];
+  };
+  for (const step of session.steps) {
+    const a = step.action;
+    if (a.action !== 'scroll') {
+      flush();
+      continue;
+    }
+    const last = run[run.length - 1];
+    if (last?.action.action === 'scroll' && last.action.direction === a.direction) flush();
+    run.push(step);
+  }
+  flush();
+  return out;
+}
+
+/** The same validation message appearing again after it was already shown once. */
+export function detectErrorRepeats(session: Trajectory): FrictionSignal[] {
+  const first = new Map<string, number>();
+  const reported = new Set<string>();
+  const out: FrictionSignal[] = [];
+  for (const step of session.steps) {
+    for (const message of step.effect?.evidence.newMessages ?? []) {
+      const earlier = first.get(message);
+      if (earlier === undefined) first.set(message, step.index);
+      else if (!reported.has(message)) {
+        reported.add(message);
+        out.push(signal('error_repeat', [earlier, step.index], `validation message "${message}" shown again`, targetOf(step)));
+      }
+    }
+  }
+  return out;
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? (sorted[mid] ?? 0) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+}
+
+/** Think-aloud that voices confusion on a step that took longer than the session's median. */
+export function detectDwell(session: Trajectory, options: DetectorOptions = DEFAULT_DETECTOR_OPTIONS): FrictionSignal[] {
+  if (session.steps.length < 2) return [];
+  const mid = median(session.steps.map((s) => s.durationMs));
+  return session.steps
+    .filter((s) => s.durationMs > mid && options.confusion.test(s.action.think_aloud))
+    .map((s) => signal('dwell', [s.index], `confused for ${String(s.durationMs)}ms (median ${String(mid)}ms): "${s.action.think_aloud}"`, targetOf(s)));
+}
+
+/** The session ended by giving up or by running out of budget. */
+export function detectGiveUp(session: Trajectory): FrictionSignal[] {
+  const last = session.steps[session.steps.length - 1];
+  const gaveUp = session.status === 'gave_up' || session.status === 'budget' || last?.action.action === 'give_up';
+  if (!gaveUp) return [];
+  const why = session.status === 'budget' ? 'ran out of budget' : 'gave up';
+  const reason = session.endReason ? `: ${session.endReason}` : '';
+  return [signal('give_up', last ? [last.index] : [], `${why}${reason}`)];
+}
+
+/** Every signal for one session, ordered by the first step involved. */
+export function detectSignals(session: Trajectory, options: Partial<DetectorOptions> = {}): FrictionSignal[] {
+  const o = { ...DEFAULT_DETECTOR_OPTIONS, ...options };
+  return [
+    ...detectDeadClicks(session),
+    ...detectRageClicks(session, o),
+    ...detectBacktracks(session),
+    ...detectLoops(session, o),
+    ...detectScrollThrash(session, o),
+    ...detectErrorRepeats(session),
+    ...detectDwell(session, o),
+    ...detectGiveUp(session),
+  ].sort((a, b) => (a.steps[0] ?? 0) - (b.steps[0] ?? 0) || a.kind.localeCompare(b.kind));
+}
+
+/** Count of signals by kind, e.g. for a session list. */
+export function countSignals(signals: readonly FrictionSignal[]): Partial<Record<SignalKind, number>> {
+  const counts: Partial<Record<SignalKind, number>> = {};
+  for (const s of signals) counts[s.kind] = (counts[s.kind] ?? 0) + 1;
+  return counts;
+}
