@@ -9,3 +9,4 @@ export * from './fixtures.js';
 export * from './browser/index.js';
 export * from './agent/index.js';
 export * from './effects/index.js';
+export * from './trajectory/index.js';

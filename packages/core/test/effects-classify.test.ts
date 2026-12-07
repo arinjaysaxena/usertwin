@@ -23,14 +23,14 @@ describe('classifyEffect', () => {
   it.each([
     ['a navigation event', { navigations: 1 }, 'navigation'],
     ['a changed URL (pushState or hash)', { urlAfter: 'http://x/a#b' }, 'navigation'],
-    ['a new validation message', { newMessages: ['Required'], mutations: 3 }, 'validation'],
+    ['a new validation message', { newMessages: ['Required'] as string[], mutations: 3 }, 'validation'],
     ['DOM mutations', { mutations: 2 }, 'dom-change'],
     ['form input events', { inputEvents: 1 }, 'input'],
     ['an invisible request', { requests: 1 }, 'network'],
     ['scrolling alone', { scrollAfter: 400, hashDistance: 30 }, 'scroll'],
     ['a large visual change without DOM mutations', { hashDistance: 9 }, 'dom-change'],
   ] as const)('classifies %s', (_name, patch, expected) => {
-    expect(classifyEffect({ ...quiet, ...patch })).toBe(expected);
+    expect(classifyEffect({ ...quiet, ...patch, newMessages: [...(('newMessages' in patch ? patch.newMessages : []) as readonly string[])] })).toBe(expected);
   });
 
   it('ignores a tiny visual difference', () => {
