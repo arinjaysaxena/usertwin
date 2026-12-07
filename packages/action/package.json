@@ -1,0 +1,15 @@
+{
+  "name": "@usertwin/action",
+  "version": "0.1.0",
+  "description": "GitHub Action: run usertwin personas against a preview URL and check for UX regressions.",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup src/main.ts --format esm && tsc -p tsconfig.build.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@usertwin/core": "workspace:*"
+  }
+}

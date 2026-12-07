@@ -6,6 +6,9 @@
     },
     {
       "path": "packages/cli/tsconfig.build.json"
+    },
+    {
+      "path": "packages/action/tsconfig.build.json"
     }
   ]
 }

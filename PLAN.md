@@ -10,7 +10,7 @@ Rules for v1:
 - After v1 ships, keep going down the Roadmap section. There is always a next task.
 
 ## Milestone 1: monorepo foundation (2026-12-06)
-- [ ] pnpm workspace with `packages/core`, `packages/cli`, `packages/viewer`, `packages/action`; strict tsconfig base, tsup, vitest, typescript-eslint; CI with Playwright Chromium
+- [x] pnpm workspace with `packages/core`, `packages/cli`, `packages/viewer`, `packages/action`; strict tsconfig base, tsup, vitest, typescript-eslint; CI with Playwright Chromium
 - [x] Port config, personas and the LLM client to `packages/core` in TypeScript with zod-validated model output
 - [x] Fixture apps in `test/apps/` with deliberate UX flaws, plus a local static server for tests
 

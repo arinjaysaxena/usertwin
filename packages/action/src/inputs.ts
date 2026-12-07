@@ -1,0 +1,59 @@
+import { ConfigError, parsePersonaList, type Persona } from '@usertwin/core';
+
+export interface ActionInputs {
+  url: string;
+  task: string;
+  personas: Persona[];
+  runs: number;
+  /** Path of the baseline findings file, relative to the repository root. */
+  baseline: string;
+  failOnNewHigh: boolean;
+  maxSteps: number;
+}
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+/** GitHub exposes `with:` inputs as `INPUT_<NAME>` with spaces replaced by underscores, upper-cased. */
+function input(env: Env, name: string): string {
+  return (env[`INPUT_${name.replace(/ /g, '_').toUpperCase()}`] ?? '').trim();
+}
+
+function intInput(env: Env, name: string, fallback: number): number {
+  const raw = input(env, name);
+  if (raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) throw new ConfigError(`Input "${name}" must be a positive integer, got "${raw}"`);
+  return n;
+}
+
+function boolInput(env: Env, name: string, fallback: boolean): boolean {
+  const raw = input(env, name).toLowerCase();
+  if (raw === '') return fallback;
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  throw new ConfigError(`Input "${name}" must be "true" or "false", got "${raw}"`);
+}
+
+/** Read and validate the action's inputs; throws ConfigError with a message fit for a workflow log. */
+export function readInputs(env: Env): ActionInputs {
+  const url = input(env, 'url');
+  if (url === '') throw new ConfigError('Input "url" is required: the preview URL to test');
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol');
+  } catch {
+    throw new ConfigError(`Input "url" must be an http(s) URL, got "${url}"`);
+  }
+  const task = input(env, 'task');
+  if (task === '') throw new ConfigError('Input "task" is required: what the synthetic users should try to do');
+  const personas = parsePersonaList(input(env, 'personas') || 'novice');
+  return {
+    url,
+    task,
+    personas,
+    runs: intInput(env, 'runs', 1),
+    baseline: input(env, 'baseline') || '.usertwin/baseline.json',
+    failOnNewHigh: boolInput(env, 'fail-on-new-high', true),
+    maxSteps: intInput(env, 'max-steps', 25),
+  };
+}

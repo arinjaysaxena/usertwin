@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "pnpm -r --workspace-concurrency=1 build",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && pnpm -r --if-present typecheck",
     "test": "pnpm -r test",
     "lint": "eslint ."
   },
