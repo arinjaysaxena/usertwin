@@ -1,0 +1,46 @@
+import { ConfigError, LlmError, listPersonas, type Env } from '@usertwin/core';
+import { USAGE, parseCli } from './args.js';
+import { formatSummary, runSessions, type RunDeps } from './run.js';
+
+export interface CliIo {
+  env?: Env;
+  out?: (line: string) => void;
+  err?: (line: string) => void;
+  deps?: RunDeps;
+}
+
+/** Run the CLI and return the process exit code. Nothing here calls process.exit. */
+export async function main(argv: readonly string[], io: CliIo = {}): Promise<number> {
+  const out = io.out ?? console.log;
+  const err = io.err ?? console.error;
+  try {
+    const parsed = parseCli(argv);
+    if (parsed.command === 'help') {
+      out(USAGE);
+      return 0;
+    }
+    if (parsed.command === 'personas') {
+      for (const p of listPersonas()) out(`${p.id.padEnd(17)} ${p.name} - ${p.description}`);
+      return 0;
+    }
+    const { args } = parsed;
+    // With --json, stdout carries only the JSON document, so progress goes to stderr.
+    const progressSink = (line: string): void => {
+      (args.json ? err : out)(line);
+    };
+    const summary = await runSessions(args, io.env ?? process.env, {
+      ...io.deps,
+      onProgress: io.deps?.onProgress ?? progressSink,
+    });
+    if (args.json) out(JSON.stringify(summary, null, 2));
+    else for (const line of formatSummary(summary)) out(line);
+    return summary.exitCode;
+  } catch (e) {
+    if (e instanceof ConfigError) {
+      err(`usertwin: ${e.message}`);
+      return 2;
+    }
+    err(`usertwin: ${e instanceof LlmError ? `model error: ${e.message}` : e instanceof Error ? e.message : String(e)}`);
+    return 2;
+  }
+}

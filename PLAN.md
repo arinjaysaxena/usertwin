@@ -25,7 +25,7 @@ Rules for v1:
 
 ## Milestone 4: friction signals (2026-12-09)
 - [x] Detectors: dead click, rage click, backtrack, loop, scroll thrash, error repeat, dwell, give-up; unit tests for each
-- [ ] Port the agent loop to the new modules and delete `src/` JavaScript (repo TypeScript only)
+- [x] Port the agent loop to the new modules and delete `src/` JavaScript (repo TypeScript only)
 
 ## Milestone 5: findings (2026-12-10)
 - [ ] Element fingerprinting and cross-session grouping

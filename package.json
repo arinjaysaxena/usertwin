@@ -8,16 +8,12 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "pnpm -r --workspace-concurrency=1 build && node scripts/check.js",
+    "build": "pnpm -r --workspace-concurrency=1 build",
     "typecheck": "tsc -b",
-    "test": "pnpm -r test && pnpm test:legacy",
-    "test:legacy": "node --test test/*.test.js",
+    "test": "pnpm -r test",
     "lint": "eslint ."
   },
   "license": "MIT",
-  "dependencies": {
-    "@usertwin/core": "workspace:*"
-  },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
     "@types/node": "^22.0.0",

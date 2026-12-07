@@ -7,10 +7,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      '@usertwin/core':
-        specifier: workspace:*
-        version: link:packages/core
     devDependencies:
       '@eslint/js':
         specifier: ^9.0.0
@@ -39,6 +35,16 @@ importers:
       vitest:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.7)
+
+  packages/cli:
+    dependencies:
+      '@usertwin/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      playwright:
+        specifier: ^1.65.2
+        version: 1.65.2
 
   packages/core:
     dependencies:

@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { getPersona } from '@usertwin/core';
+import { formatSummary, planSessions, type RunSummary } from '../src/index.js';
+
+const personas = [getPersona('novice'), getPersona('skimmer')];
+
+describe('planSessions', () => {
+  it('expands personas x runs in persona order', () => {
+    const { plan, skipped } = planSessions(personas, 2, 10);
+    expect(plan.map((p) => `${p.persona.id}#${String(p.run)}`)).toEqual(['novice#1', 'novice#2', 'skimmer#1', 'skimmer#2']);
+    expect(skipped).toBe(0);
+  });
+
+  it('caps the plan at max-sessions and reports what was skipped', () => {
+    const { plan, skipped } = planSessions(personas, 3, 4);
+    expect(plan).toHaveLength(4);
+    expect(skipped).toBe(2);
+  });
+});
+
+describe('formatSummary', () => {
+  const summary: RunSummary = {
+    url: 'http://x.test',
+    task: 't',
+    sessionsDir: '/tmp/s',
+    completed: 1,
+    exitCode: 1,
+    sessions: [
+      { id: 'novice-aaa', persona: 'novice', status: 'done', steps: 4, endReason: 'Order placed', signals: {} },
+      { id: 'skimmer-bbb', persona: 'skimmer', status: 'gave_up', steps: 8, endReason: 'button does nothing', signals: { dead_click: 3, give_up: 1 } },
+      { id: 'novice-ccc', persona: 'novice', status: 'agent_error', steps: 0, endReason: undefined, signals: {} },
+    ],
+  };
+
+  it('headlines completion, give-ups, agent errors and the median step count', () => {
+    const lines = formatSummary(summary);
+    expect(lines[0]).toBe('3 sessions · 1 completed · 1 gave up · 1 agent errors · median 4 steps');
+    expect(lines.at(-1)).toBe('Sessions: /tmp/s');
+  });
+
+  it('lists signal counts and the end reason per session', () => {
+    const text = formatSummary(summary).join('\n');
+    expect(text).toContain('dead_click x3, give_up x1');
+    expect(text).toContain('(button does nothing)');
+  });
+
+  it('omits the agent-error clause when there were none', () => {
+    const ok = { ...summary, sessions: summary.sessions.slice(0, 2) };
+    expect(formatSummary(ok)[0]).toBe('2 sessions · 1 completed · 1 gave up · median 6 steps');
+  });
+});
