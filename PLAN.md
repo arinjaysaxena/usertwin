@@ -1,12 +1,12 @@
 # usertwin plan
 
-Status: v1 rebuild scheduled (TypeScript monorepo), starting 2026-12-06. Spec: [docs/DESIGN.md](docs/DESIGN.md).
+Status: v1 rebuild in progress (TypeScript monorepo), v1 due 2026-12-10. Spec: [docs/DESIGN.md](docs/DESIGN.md).
 
 v0.1 was a JavaScript prototype. v1 is a pnpm-workspace TypeScript monorepo with set-of-marks observation, objective friction signals, cross-session findings, recorded replay for UX regression tests, a React replay viewer and a GitHub Action.
 
 Rules for v1:
 - Work through the milestones in order; one or two tasks per working session, each a complete, tested change.
-- v1 ships only when **every acceptance criterion** below passes and not before **2026-12-14**.
+- v1 ships only when **every acceptance criterion** below passes and not before **2026-12-10**.
 - After v1 ships, keep going down the Roadmap section. There is always a next task.
 
 ## Milestone 1: monorepo foundation (2026-12-06)
