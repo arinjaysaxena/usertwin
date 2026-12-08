@@ -44,6 +44,40 @@ export function summarize(session: Trajectory): SessionSummary {
 declare global {
   interface Window {
     __USERTWIN_DATA__?: unknown;
+    /** Screenshots inlined by the CLI, keyed by the path recorded in the step. */
+    __USERTWIN_ASSETS__?: Record<string, string>;
+  }
+}
+
+/** Where a step's screenshot can be loaded from: an inlined data URL, else the sessions folder. */
+export function screenshotSrc(path: string, assets: Readonly<Record<string, string>> = {}, base = 'sessions'): string {
+  const inline = assets[path];
+  if (inline !== undefined) return inline;
+  return `${base}/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/** One-line description of an action, as shown in the step timeline. */
+export function describeAction(step: Trajectory['steps'][number]): string {
+  const a = step.action;
+  const name = 'mark' in a ? step.marks.find((m) => m.mark === a.mark)?.name : undefined;
+  const target = 'mark' in a ? (name !== undefined && name !== '' ? name : `mark ${String(a.mark)}`) : '';
+  switch (a.action) {
+    case 'click':
+      return `click "${target}"`;
+    case 'type':
+      return `type "${a.text}" into "${target}"`;
+    case 'select':
+      return `select "${a.option}" in "${target}"`;
+    case 'scroll':
+      return `scroll ${a.direction} ${String(a.amount)}px`;
+    case 'back':
+      return 'go back';
+    case 'wait':
+      return 'wait';
+    case 'done':
+      return `finish: ${a.summary}`;
+    case 'give_up':
+      return `give up: ${a.reason}`;
   }
 }
 

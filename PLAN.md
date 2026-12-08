@@ -34,7 +34,7 @@ Rules for v1:
 - [x] Golden findings JSON for each fixture app
 
 ## Milestone 6: viewer (2026-12-11)
-- [ ] React viewer: session list, step timeline, set-of-marks screenshots, think-aloud
+- [x] React viewer: session list, step timeline, set-of-marks screenshots, think-aloud
 - [ ] Cursor path animation, click heatmap, findings panel, persona comparison
 - [ ] Single-file HTML build and a Playwright smoke test
 
