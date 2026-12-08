@@ -31,7 +31,7 @@ Rules for v1:
 - [x] Element fingerprinting and cross-session grouping
 - [x] Severity scoring, evidence linking and persona quotes
 - [x] axe-core correlation
-- [ ] Golden findings JSON for each fixture app
+- [x] Golden findings JSON for each fixture app
 
 ## Milestone 6: viewer (2026-12-11)
 - [ ] React viewer: session list, step timeline, set-of-marks screenshots, think-aloud

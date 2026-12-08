@@ -1,0 +1,301 @@
+[
+  {
+    "id": "68c266bc",
+    "title": "page /disabled-button: users gave up",
+    "severity": "HIGH",
+    "score": 10,
+    "breakdown": {
+      "frequency": 1,
+      "signalWeight": 5,
+      "taskImpact": 2,
+      "score": 10
+    },
+    "fingerprint": {
+      "role": "page",
+      "name": "",
+      "selector": "",
+      "urlPattern": "/disabled-button"
+    },
+    "signalKinds": [
+      "give_up",
+      "loop"
+    ],
+    "sessionsAffected": 2,
+    "sessionsTotal": 2,
+    "sessionsFailed": 2,
+    "personas": [
+      "novice",
+      "skimmer"
+    ],
+    "evidence": [
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 0,
+        "signal": "loop",
+        "detail": "same state on /disabled-button/ visited 4 times",
+        "screenshot": "novice-golden/step-000.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 1,
+        "signal": "loop",
+        "detail": "same state on /disabled-button/ visited 4 times",
+        "screenshot": "novice-golden/step-001.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 2,
+        "signal": "loop",
+        "detail": "same state on /disabled-button/ visited 4 times",
+        "screenshot": "novice-golden/step-002.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 3,
+        "signal": "give_up",
+        "detail": "gave up: The Continue button does nothing",
+        "screenshot": "novice-golden/step-003.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 3,
+        "signal": "loop",
+        "detail": "same state on /disabled-button/ visited 4 times",
+        "screenshot": "novice-golden/step-003.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 0,
+        "signal": "loop",
+        "detail": "same state on /disabled-button/ visited 4 times",
+        "screenshot": "skimmer-golden/step-000.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 1,
+        "signal": "loop",
+        "detail": "same state on /disabled-button/ visited 4 times",
+        "screenshot": "skimmer-golden/step-001.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 2,
+        "signal": "loop",
+        "detail": "same state on /disabled-button/ visited 4 times",
+        "screenshot": "skimmer-golden/step-002.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 3,
+        "signal": "give_up",
+        "detail": "gave up: The Continue button does nothing",
+        "screenshot": "skimmer-golden/step-003.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 3,
+        "signal": "loop",
+        "detail": "same state on /disabled-button/ visited 4 times",
+        "screenshot": "skimmer-golden/step-003.png"
+      }
+    ],
+    "quotes": [
+      {
+        "persona": "novice",
+        "sessionId": "novice-golden",
+        "step": 3,
+        "text": "Trying the obvious thing."
+      },
+      {
+        "persona": "skimmer",
+        "sessionId": "skimmer-golden",
+        "step": 3,
+        "text": "Trying the obvious thing."
+      }
+    ],
+    "a11y": [
+      {
+        "ruleId": "landmark-one-main",
+        "impact": "moderate",
+        "help": "Document should have one main landmark",
+        "match": "page",
+        "sessionIds": [
+          "novice-golden",
+          "skimmer-golden"
+        ],
+        "selectors": [
+          "html"
+        ]
+      },
+      {
+        "ruleId": "region",
+        "impact": "moderate",
+        "help": "All page content should be contained by landmarks",
+        "match": "page",
+        "sessionIds": [
+          "novice-golden",
+          "skimmer-golden"
+        ],
+        "selectors": [
+          "h1",
+          "label[for=\"name\"]",
+          "#name",
+          "label[for=\"card\"]",
+          "#card"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "2514ada7",
+    "title": "button \"continue\" on /disabled-button: repeated clicking",
+    "severity": "HIGH",
+    "score": 8,
+    "breakdown": {
+      "frequency": 1,
+      "signalWeight": 4,
+      "taskImpact": 2,
+      "score": 8
+    },
+    "fingerprint": {
+      "role": "button",
+      "name": "continue",
+      "selector": "button#continue",
+      "urlPattern": "/disabled-button"
+    },
+    "signalKinds": [
+      "rage_click",
+      "dead_click"
+    ],
+    "sessionsAffected": 2,
+    "sessionsTotal": 2,
+    "sessionsFailed": 2,
+    "personas": [
+      "novice",
+      "skimmer"
+    ],
+    "evidence": [
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 0,
+        "signal": "dead_click",
+        "detail": "click on button \"Continue\" had no observable effect",
+        "screenshot": "novice-golden/step-000.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 0,
+        "signal": "rage_click",
+        "detail": "3 rapid clicks on button \"Continue\"",
+        "screenshot": "novice-golden/step-000.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 1,
+        "signal": "dead_click",
+        "detail": "click on button \"Continue\" had no observable effect",
+        "screenshot": "novice-golden/step-001.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 1,
+        "signal": "rage_click",
+        "detail": "3 rapid clicks on button \"Continue\"",
+        "screenshot": "novice-golden/step-001.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 2,
+        "signal": "dead_click",
+        "detail": "click on button \"Continue\" had no observable effect",
+        "screenshot": "novice-golden/step-002.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 2,
+        "signal": "rage_click",
+        "detail": "3 rapid clicks on button \"Continue\"",
+        "screenshot": "novice-golden/step-002.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 0,
+        "signal": "dead_click",
+        "detail": "click on button \"Continue\" had no observable effect",
+        "screenshot": "skimmer-golden/step-000.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 0,
+        "signal": "rage_click",
+        "detail": "3 rapid clicks on button \"Continue\"",
+        "screenshot": "skimmer-golden/step-000.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 1,
+        "signal": "dead_click",
+        "detail": "click on button \"Continue\" had no observable effect",
+        "screenshot": "skimmer-golden/step-001.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 1,
+        "signal": "rage_click",
+        "detail": "3 rapid clicks on button \"Continue\"",
+        "screenshot": "skimmer-golden/step-001.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 2,
+        "signal": "dead_click",
+        "detail": "click on button \"Continue\" had no observable effect",
+        "screenshot": "skimmer-golden/step-002.png"
+      },
+      {
+        "sessionId": "skimmer-golden",
+        "persona": "skimmer",
+        "step": 2,
+        "signal": "rage_click",
+        "detail": "3 rapid clicks on button \"Continue\"",
+        "screenshot": "skimmer-golden/step-002.png"
+      }
+    ],
+    "quotes": [
+      {
+        "persona": "novice",
+        "sessionId": "novice-golden",
+        "step": 2,
+        "text": "Trying the obvious thing."
+      },
+      {
+        "persona": "skimmer",
+        "sessionId": "skimmer-golden",
+        "step": 2,
+        "text": "Trying the obvious thing."
+      }
+    ],
+    "a11y": []
+  }
+]

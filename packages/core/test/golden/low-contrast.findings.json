@@ -1,0 +1,155 @@
+[
+  {
+    "id": "cc4e536c",
+    "title": "page /low-contrast: users gave up",
+    "severity": "HIGH",
+    "score": 10,
+    "breakdown": {
+      "frequency": 1,
+      "signalWeight": 5,
+      "taskImpact": 2,
+      "score": 10
+    },
+    "fingerprint": {
+      "role": "page",
+      "name": "",
+      "selector": "",
+      "urlPattern": "/low-contrast"
+    },
+    "signalKinds": [
+      "give_up",
+      "loop"
+    ],
+    "sessionsAffected": 2,
+    "sessionsTotal": 2,
+    "sessionsFailed": 2,
+    "personas": [
+      "low-vision",
+      "novice"
+    ],
+    "evidence": [
+      {
+        "sessionId": "low-vision-golden",
+        "persona": "low-vision",
+        "step": 0,
+        "signal": "loop",
+        "detail": "same state on /low-contrast/ visited 3 times",
+        "screenshot": "low-vision-golden/step-000.png"
+      },
+      {
+        "sessionId": "low-vision-golden",
+        "persona": "low-vision",
+        "step": 1,
+        "signal": "loop",
+        "detail": "same state on /low-contrast/ visited 3 times",
+        "screenshot": "low-vision-golden/step-001.png"
+      },
+      {
+        "sessionId": "low-vision-golden",
+        "persona": "low-vision",
+        "step": 2,
+        "signal": "give_up",
+        "detail": "gave up: I could not read the hint under the field",
+        "screenshot": "low-vision-golden/step-002.png"
+      },
+      {
+        "sessionId": "low-vision-golden",
+        "persona": "low-vision",
+        "step": 2,
+        "signal": "loop",
+        "detail": "same state on /low-contrast/ visited 3 times",
+        "screenshot": "low-vision-golden/step-002.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 0,
+        "signal": "loop",
+        "detail": "same state on /low-contrast/ visited 3 times",
+        "screenshot": "novice-golden/step-000.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 1,
+        "signal": "loop",
+        "detail": "same state on /low-contrast/ visited 3 times",
+        "screenshot": "novice-golden/step-001.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 2,
+        "signal": "give_up",
+        "detail": "gave up: I could not read the hint under the field",
+        "screenshot": "novice-golden/step-002.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 2,
+        "signal": "loop",
+        "detail": "same state on /low-contrast/ visited 3 times",
+        "screenshot": "novice-golden/step-002.png"
+      }
+    ],
+    "quotes": [
+      {
+        "persona": "low-vision",
+        "sessionId": "low-vision-golden",
+        "step": 2,
+        "text": "Trying the obvious thing."
+      },
+      {
+        "persona": "novice",
+        "sessionId": "novice-golden",
+        "step": 2,
+        "text": "Trying the obvious thing."
+      }
+    ],
+    "a11y": [
+      {
+        "ruleId": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "match": "page",
+        "sessionIds": [
+          "low-vision-golden",
+          "novice-golden"
+        ],
+        "selectors": [
+          "#help"
+        ]
+      },
+      {
+        "ruleId": "landmark-one-main",
+        "impact": "moderate",
+        "help": "Document should have one main landmark",
+        "match": "page",
+        "sessionIds": [
+          "low-vision-golden",
+          "novice-golden"
+        ],
+        "selectors": [
+          "html"
+        ]
+      },
+      {
+        "ruleId": "region",
+        "impact": "moderate",
+        "help": "All page content should be contained by landmarks",
+        "match": "page",
+        "sessionIds": [
+          "low-vision-golden",
+          "novice-golden"
+        ],
+        "selectors": [
+          "h1",
+          "label",
+          "#email",
+          "#help"
+        ]
+      }
+    ]
+  }
+]

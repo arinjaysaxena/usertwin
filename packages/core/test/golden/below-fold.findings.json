@@ -1,0 +1,239 @@
+[
+  {
+    "id": "81e04e80",
+    "title": "page /below-fold: users gave up",
+    "severity": "HIGH",
+    "score": 10,
+    "breakdown": {
+      "frequency": 1,
+      "signalWeight": 5,
+      "taskImpact": 2,
+      "score": 10
+    },
+    "fingerprint": {
+      "role": "page",
+      "name": "",
+      "selector": "",
+      "urlPattern": "/below-fold"
+    },
+    "signalKinds": [
+      "give_up",
+      "loop",
+      "scroll_thrash"
+    ],
+    "sessionsAffected": 2,
+    "sessionsTotal": 2,
+    "sessionsFailed": 2,
+    "personas": [
+      "mobile-impatient",
+      "novice"
+    ],
+    "evidence": [
+      {
+        "sessionId": "mobile-impatient-golden",
+        "persona": "mobile-impatient",
+        "step": 0,
+        "signal": "loop",
+        "detail": "same state on /below-fold/ visited 5 times",
+        "screenshot": "mobile-impatient-golden/step-000.png"
+      },
+      {
+        "sessionId": "mobile-impatient-golden",
+        "persona": "mobile-impatient",
+        "step": 0,
+        "signal": "scroll_thrash",
+        "detail": "scrolled back and forth 4 times without acting",
+        "screenshot": "mobile-impatient-golden/step-000.png"
+      },
+      {
+        "sessionId": "mobile-impatient-golden",
+        "persona": "mobile-impatient",
+        "step": 1,
+        "signal": "loop",
+        "detail": "same state on /below-fold/ visited 5 times",
+        "screenshot": "mobile-impatient-golden/step-001.png"
+      },
+      {
+        "sessionId": "mobile-impatient-golden",
+        "persona": "mobile-impatient",
+        "step": 1,
+        "signal": "scroll_thrash",
+        "detail": "scrolled back and forth 4 times without acting",
+        "screenshot": "mobile-impatient-golden/step-001.png"
+      },
+      {
+        "sessionId": "mobile-impatient-golden",
+        "persona": "mobile-impatient",
+        "step": 2,
+        "signal": "loop",
+        "detail": "same state on /below-fold/ visited 5 times",
+        "screenshot": "mobile-impatient-golden/step-002.png"
+      },
+      {
+        "sessionId": "mobile-impatient-golden",
+        "persona": "mobile-impatient",
+        "step": 2,
+        "signal": "scroll_thrash",
+        "detail": "scrolled back and forth 4 times without acting",
+        "screenshot": "mobile-impatient-golden/step-002.png"
+      },
+      {
+        "sessionId": "mobile-impatient-golden",
+        "persona": "mobile-impatient",
+        "step": 3,
+        "signal": "loop",
+        "detail": "same state on /below-fold/ visited 5 times",
+        "screenshot": "mobile-impatient-golden/step-003.png"
+      },
+      {
+        "sessionId": "mobile-impatient-golden",
+        "persona": "mobile-impatient",
+        "step": 3,
+        "signal": "scroll_thrash",
+        "detail": "scrolled back and forth 4 times without acting",
+        "screenshot": "mobile-impatient-golden/step-003.png"
+      },
+      {
+        "sessionId": "mobile-impatient-golden",
+        "persona": "mobile-impatient",
+        "step": 4,
+        "signal": "give_up",
+        "detail": "gave up: I never found how to invite someone",
+        "screenshot": "mobile-impatient-golden/step-004.png"
+      },
+      {
+        "sessionId": "mobile-impatient-golden",
+        "persona": "mobile-impatient",
+        "step": 4,
+        "signal": "loop",
+        "detail": "same state on /below-fold/ visited 5 times",
+        "screenshot": "mobile-impatient-golden/step-004.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 0,
+        "signal": "loop",
+        "detail": "same state on /below-fold/ visited 5 times",
+        "screenshot": "novice-golden/step-000.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 0,
+        "signal": "scroll_thrash",
+        "detail": "scrolled back and forth 4 times without acting",
+        "screenshot": "novice-golden/step-000.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 1,
+        "signal": "loop",
+        "detail": "same state on /below-fold/ visited 5 times",
+        "screenshot": "novice-golden/step-001.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 1,
+        "signal": "scroll_thrash",
+        "detail": "scrolled back and forth 4 times without acting",
+        "screenshot": "novice-golden/step-001.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 2,
+        "signal": "loop",
+        "detail": "same state on /below-fold/ visited 5 times",
+        "screenshot": "novice-golden/step-002.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 2,
+        "signal": "scroll_thrash",
+        "detail": "scrolled back and forth 4 times without acting",
+        "screenshot": "novice-golden/step-002.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 3,
+        "signal": "loop",
+        "detail": "same state on /below-fold/ visited 5 times",
+        "screenshot": "novice-golden/step-003.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 3,
+        "signal": "scroll_thrash",
+        "detail": "scrolled back and forth 4 times without acting",
+        "screenshot": "novice-golden/step-003.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 4,
+        "signal": "give_up",
+        "detail": "gave up: I never found how to invite someone",
+        "screenshot": "novice-golden/step-004.png"
+      },
+      {
+        "sessionId": "novice-golden",
+        "persona": "novice",
+        "step": 4,
+        "signal": "loop",
+        "detail": "same state on /below-fold/ visited 5 times",
+        "screenshot": "novice-golden/step-004.png"
+      }
+    ],
+    "quotes": [
+      {
+        "persona": "mobile-impatient",
+        "sessionId": "mobile-impatient-golden",
+        "step": 4,
+        "text": "Trying the obvious thing."
+      },
+      {
+        "persona": "novice",
+        "sessionId": "novice-golden",
+        "step": 4,
+        "text": "Trying the obvious thing."
+      }
+    ],
+    "a11y": [
+      {
+        "ruleId": "landmark-one-main",
+        "impact": "moderate",
+        "help": "Document should have one main landmark",
+        "match": "page",
+        "sessionIds": [
+          "mobile-impatient-golden",
+          "novice-golden"
+        ],
+        "selectors": [
+          "html"
+        ]
+      },
+      {
+        "ruleId": "region",
+        "impact": "moderate",
+        "help": "All page content should be contained by landmarks",
+        "match": "page",
+        "sessionIds": [
+          "mobile-impatient-golden",
+          "novice-golden"
+        ],
+        "selectors": [
+          ".tall:nth-child(1)",
+          ".tall:nth-child(2)",
+          ".tall:nth-child(3)",
+          "section:nth-child(4) > h2"
+        ]
+      }
+    ]
+  }
+]

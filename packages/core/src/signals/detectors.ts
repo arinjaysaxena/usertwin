@@ -184,13 +184,20 @@ export function detectScrollThrash(session: Trajectory, options: DetectorOptions
   return out;
 }
 
-/** The same validation message appearing again after it was already shown once. */
+/**
+ * The same validation message appearing again. A message counts as seen on a step when it newly
+ * appeared, or when it was already on screen and the step's click changed the page again (the user
+ * resubmitted and the form answered with the same complaint).
+ */
 export function detectErrorRepeats(session: Trajectory): FrictionSignal[] {
   const first = new Map<string, number>();
   const reported = new Set<string>();
   const out: FrictionSignal[] = [];
   for (const step of session.steps) {
-    for (const message of step.effect?.evidence.newMessages ?? []) {
+    const effect = step.effect;
+    if (!effect) continue;
+    const reasserted = step.action.action === 'click' && effect.kind !== 'none' ? effect.messages : [];
+    for (const message of new Set([...effect.evidence.newMessages, ...reasserted])) {
       const earlier = first.get(message);
       if (earlier === undefined) first.set(message, step.index);
       else if (!reported.has(message)) {

@@ -170,6 +170,24 @@ describe('error repeats', () => {
   });
 });
 
+describe('error repeats on resubmission', () => {
+  it('counts a message that stays on screen while the user submits again', () => {
+    const shown = effect('validation', ['Password too short']);
+    const again: RecordedEffect = { ...effect('dom-change'), messages: ['Password too short'] };
+    const s = session([{ action: click(), effect: shown }, { action: click(), effect: again }]);
+    expect(detectErrorRepeats(s).map((o) => o.steps)).toEqual([[0, 1]]);
+  });
+
+  it('ignores a visible message when the click had no effect or was not a click', () => {
+    const shown = effect('validation', ['Password too short']);
+    const idle: RecordedEffect = { ...effect('none'), messages: ['Password too short'] };
+    const typed: RecordedEffect = { ...effect('input'), messages: ['Password too short'] };
+    expect(detectErrorRepeats(session([{ action: click(), effect: shown }, { action: click(), effect: idle }]))).toEqual([]);
+    const type: Action = { action: 'type', mark: 0, text: 'x', think_aloud: 'typing' };
+    expect(detectErrorRepeats(session([{ action: click(), effect: shown }, { action: type, effect: typed }]))).toEqual([]);
+  });
+});
+
 describe('dwell', () => {
   it('needs both confusion and an above-median step', () => {
     const confused = 'Hmm, I am not sure where to go';
