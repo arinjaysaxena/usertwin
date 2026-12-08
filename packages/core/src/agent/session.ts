@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { auditPage } from '../a11y/axe.js';
 import { askForAction, type Action } from '../actions.js';
 import { executeAction, type ExecutionOutcome } from '../browser/execute.js';
 import { observe } from '../browser/observe.js';
@@ -52,6 +53,9 @@ export async function runSession(options: SessionOptions): Promise<SessionResult
     for (let n = 0; n < budget; n++) {
       const startedAt = now();
       const t0 = Date.now();
+      // Audit each distinct page once, before the persona's rendering filters touch it.
+      const pageUrl = page.url();
+      if (!recorder.hasA11y(pageUrl)) await recorder.recordA11y(await auditPage(page));
       const observation = await observe(page, { vision: persona.vision });
       const messages = buildMessages({
         persona,

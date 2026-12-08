@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageA11ySchema } from '../a11y/schema.js';
 import { actionSchema } from '../actions.js';
 
 export const TRAJECTORY_VERSION = 1;
@@ -81,6 +82,8 @@ export const trajectorySchema = z.object({
   /** Why the session ended: the agent's summary or give-up reason, or the error message. */
   endReason: z.string().optional(),
   steps: z.array(stepSchema),
+  /** axe-core results for each distinct page the session visited. */
+  a11y: z.array(pageA11ySchema).optional(),
 });
 
 export type RecordedMark = z.infer<typeof recordedMarkSchema>;

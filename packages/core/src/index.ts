@@ -6,6 +6,7 @@ export * from './actions.js';
 export * from './static-server.js';
 export * from './contrast.js';
 export * from './fixtures.js';
+export * from './a11y/index.js';
 export * from './browser/index.js';
 export * from './agent/index.js';
 export * from './effects/index.js';

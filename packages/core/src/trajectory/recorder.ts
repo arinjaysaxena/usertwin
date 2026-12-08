@@ -1,6 +1,7 @@
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import type { PageA11y } from '../a11y/schema.js';
 import { trajectorySchema, TRAJECTORY_VERSION, type SessionStatus, type Trajectory, type TrajectoryStep } from './schema.js';
 
 /** Default location of recorded sessions, relative to the project being tested. */
@@ -81,6 +82,18 @@ export class SessionRecorder {
     this.trajectory.steps.push(step);
     await this.flush();
     return step;
+  }
+
+  /** Whether an accessibility audit is already stored for this page URL. */
+  hasA11y(url: string): boolean {
+    return this.trajectory.a11y?.some((p) => p.url === url) ?? false;
+  }
+
+  /** Store the axe-core result for a page, replacing an earlier audit of the same URL. */
+  async recordA11y(page: PageA11y): Promise<void> {
+    const others = (this.trajectory.a11y ?? []).filter((p) => p.url !== page.url);
+    this.trajectory.a11y = [...others, page];
+    await this.flush();
   }
 
   /** Close the session. Calling it twice keeps the first outcome. */

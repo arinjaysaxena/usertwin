@@ -1,6 +1,7 @@
 import type { DetectorOptions, FrictionSignal, SignalKind } from '../signals/detectors.js';
 import { SIGNAL_WEIGHTS } from '../signals/detectors.js';
 import type { Trajectory } from '../trajectory/schema.js';
+import { correlateA11y, type A11yCorrelation } from './a11y.js';
 import { clusterSessions, type Cluster, type Occurrence } from './cluster.js';
 import type { ElementFingerprint } from './fingerprint.js';
 
@@ -61,6 +62,8 @@ export interface Finding {
   personas: string[];
   evidence: EvidenceRef[];
   quotes: PersonaQuote[];
+  /** axe-core violations on the same element or page, worst first. */
+  a11y: A11yCorrelation[];
 }
 
 export function severityOf(score: number): Severity {
@@ -200,6 +203,7 @@ export function buildFinding(cluster: Cluster, sessions: readonly Trajectory[]):
     personas: cluster.personas,
     evidence,
     quotes: quotesFor(cluster.occurrences, byId),
+    a11y: correlateA11y(cluster, sessions),
   };
 }
 

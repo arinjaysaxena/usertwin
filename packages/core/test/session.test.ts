@@ -168,3 +168,30 @@ async function loadTrajectoryIds(): Promise<string[]> {
   const { readdir } = await import('node:fs/promises');
   return (await readdir(dir)).filter((f) => f.endsWith('.json'));
 }
+
+describe('runSession accessibility audit', () => {
+  it('stores one axe-core result per visited page, with the contrast flaw on the low-contrast app', async () => {
+    const llm = policy((_c, turn) => (turn < 2 ? say({ action: 'wait' }) : say({ action: 'give_up', reason: 'cannot read the hint' })));
+    const { trajectory } = await run('low-contrast', llm, getPersona('low-vision'));
+    expect(trajectory.a11y).toHaveLength(1);
+    const audit = trajectory.a11y?.[0];
+    expect(audit?.error).toBeUndefined();
+    const contrast = audit?.violations.find((v) => v.ruleId === 'color-contrast');
+    expect(contrast?.nodes.map((n) => n.selector)).toContain('#help');
+    const onDisk = await loadTrajectory(join(dir, `${trajectory.id}.json`));
+    expect(onDisk.a11y).toEqual(trajectory.a11y);
+  });
+
+  it('reports a page that is not served as an error entry instead of failing the session', async () => {
+    const llm = policy(() => say({ action: 'give_up', reason: 'blank page' }));
+    const env = await openPersonaSession(browser, getPersona('novice'));
+    try {
+      const recorder = await SessionRecorder.start(dir, { task: 't', startUrl: 'about:blank', persona: 'novice' });
+      const { trajectory } = await runSession({ page: env.page, llm, persona: getPersona('novice'), task: 't', startUrl: 'about:blank', recorder, maxSteps: 3 });
+      expect(trajectory.a11y).toHaveLength(1);
+      expect(trajectory.status).toBe('gave_up');
+    } finally {
+      await env.close();
+    }
+  });
+});
