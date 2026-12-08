@@ -29,7 +29,7 @@ Rules for v1:
 
 ## Milestone 5: findings (2026-12-10)
 - [x] Element fingerprinting and cross-session grouping
-- [ ] Severity scoring, evidence linking and persona quotes
+- [x] Severity scoring, evidence linking and persona quotes
 - [ ] axe-core correlation
 - [ ] Golden findings JSON for each fixture app
 

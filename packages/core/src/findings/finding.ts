@@ -1,0 +1,211 @@
+import type { DetectorOptions, FrictionSignal, SignalKind } from '../signals/detectors.js';
+import { SIGNAL_WEIGHTS } from '../signals/detectors.js';
+import type { Trajectory } from '../trajectory/schema.js';
+import { clusterSessions, type Cluster, type Occurrence } from './cluster.js';
+import type { ElementFingerprint } from './fingerprint.js';
+
+export type Severity = 'HIGH' | 'MEDIUM' | 'LOW';
+
+/** Score at or above which a finding is HIGH. */
+export const HIGH_SCORE = 3;
+/** Score at or above which a finding is MEDIUM. */
+export const MEDIUM_SCORE = 1;
+
+const MAX_QUOTES = 3;
+const MAX_QUOTE_LENGTH = 220;
+
+/** A pointer into a recorded session that shows the problem. */
+export interface EvidenceRef {
+  sessionId: string;
+  persona: string;
+  /** Step index inside the session. */
+  step: number;
+  signal: SignalKind;
+  detail: string;
+  /** Screenshot of that step, relative to the sessions directory. */
+  screenshot: string;
+}
+
+/** What a synthetic user said while struggling. */
+export interface PersonaQuote {
+  persona: string;
+  sessionId: string;
+  step: number;
+  text: string;
+}
+
+export interface ScoreBreakdown {
+  /** Sessions that showed the problem divided by all sessions. */
+  frequency: number;
+  /** Weight of the strongest signal involved. */
+  signalWeight: number;
+  /** 1 plus the share of affected sessions that failed their task. */
+  taskImpact: number;
+  score: number;
+}
+
+export interface Finding {
+  /** Stable id: the id of the cluster fingerprint. */
+  id: string;
+  title: string;
+  severity: Severity;
+  score: number;
+  breakdown: ScoreBreakdown;
+  fingerprint: ElementFingerprint;
+  signalKinds: SignalKind[];
+  /** Sessions that showed the problem, and how many ran in total. */
+  sessionsAffected: number;
+  sessionsTotal: number;
+  /** Affected sessions that did not complete the task. */
+  sessionsFailed: number;
+  personas: string[];
+  evidence: EvidenceRef[];
+  quotes: PersonaQuote[];
+}
+
+export function severityOf(score: number): Severity {
+  if (score >= HIGH_SCORE) return 'HIGH';
+  if (score >= MEDIUM_SCORE) return 'MEDIUM';
+  return 'LOW';
+}
+
+function round(value: number, places = 3): number {
+  const f = 10 ** places;
+  return Math.round(value * f) / f;
+}
+
+/**
+ * Severity = frequency across sessions × strongest signal weight × task impact.
+ * Task impact runs from 1 (every affected session still completed) to 2 (all of them failed).
+ */
+export function scoreCluster(cluster: Cluster, sessions: readonly Trajectory[]): ScoreBreakdown {
+  const affected = new Set(cluster.sessionIds);
+  const failed = sessions.filter((s) => affected.has(s.id) && s.status !== 'done').length;
+  const frequency = sessions.length === 0 ? 0 : affected.size / sessions.length;
+  const signalWeight = Math.max(0, ...cluster.occurrences.map((o) => o.signal.weight));
+  const taskImpact = 1 + (affected.size === 0 ? 0 : failed / affected.size);
+  return {
+    frequency: round(frequency),
+    signalWeight,
+    taskImpact: round(taskImpact),
+    score: round(frequency * signalWeight * taskImpact),
+  };
+}
+
+function clip(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length <= MAX_QUOTE_LENGTH ? flat : `${flat.slice(0, MAX_QUOTE_LENGTH - 1).trimEnd()}…`;
+}
+
+function lastStep(signal: FrictionSignal): number {
+  return signal.steps[signal.steps.length - 1] ?? 0;
+}
+
+/** Every step a signal points at, as evidence, with its screenshot. */
+function evidenceFor(occurrence: Occurrence, session: Trajectory | undefined): EvidenceRef[] {
+  const out: EvidenceRef[] = [];
+  for (const index of occurrence.signal.steps) {
+    const step = session?.steps.find((s) => s.index === index);
+    if (!step) continue;
+    out.push({
+      sessionId: occurrence.sessionId,
+      persona: occurrence.persona,
+      step: index,
+      signal: occurrence.signal.kind,
+      detail: occurrence.signal.detail,
+      screenshot: step.screenshot,
+    });
+  }
+  return out;
+}
+
+/**
+ * Pick up to three think-aloud quotes. The strongest signals come first, and each persona is
+ * heard once before any persona is heard twice.
+ */
+function quotesFor(occurrences: readonly Occurrence[], byId: ReadonlyMap<string, Trajectory>): PersonaQuote[] {
+  const ranked = [...occurrences].sort(
+    (a, b) => b.signal.weight - a.signal.weight || a.sessionId.localeCompare(b.sessionId) || lastStep(a.signal) - lastStep(b.signal),
+  );
+  const candidates: PersonaQuote[] = [];
+  const seen = new Set<string>();
+  for (const occ of ranked) {
+    const session = byId.get(occ.sessionId);
+    const step = session?.steps.find((s) => s.index === lastStep(occ.signal));
+    const text = step ? clip(step.action.think_aloud) : '';
+    const key = `${occ.persona}\u0000${text.toLowerCase()}`;
+    if (!step || !text || seen.has(key)) continue;
+    seen.add(key);
+    candidates.push({ persona: occ.persona, sessionId: occ.sessionId, step: step.index, text });
+  }
+  const firstPass: PersonaQuote[] = [];
+  const rest: PersonaQuote[] = [];
+  const personasHeard = new Set<string>();
+  for (const q of candidates) {
+    if (personasHeard.has(q.persona)) rest.push(q);
+    else {
+      personasHeard.add(q.persona);
+      firstPass.push(q);
+    }
+  }
+  return [...firstPass, ...rest].slice(0, MAX_QUOTES);
+}
+
+const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
+  dead_click: 'clicks did nothing',
+  rage_click: 'repeated clicking',
+  backtrack: 'users went back',
+  loop: 'users went in circles',
+  scroll_thrash: 'users scrolled up and down looking for the way forward',
+  error_repeat: 'the same error appeared again',
+  dwell: 'users hesitated',
+  give_up: 'users gave up',
+};
+
+function describeFingerprint(fp: ElementFingerprint): string {
+  if (fp.role === 'page') return `page ${fp.urlPattern}`;
+  return fp.name ? `${fp.role} "${fp.name}" on ${fp.urlPattern}` : `${fp.role} on ${fp.urlPattern}`;
+}
+
+function titleFor(fingerprint: ElementFingerprint, occurrences: readonly Occurrence[]): string {
+  const strongest = [...occurrences].sort((a, b) => b.signal.weight - a.signal.weight || a.signal.kind.localeCompare(b.signal.kind))[0];
+  const phrase = strongest ? SIGNAL_PHRASES[strongest.signal.kind] : 'friction';
+  return `${describeFingerprint(fingerprint)}: ${phrase}`;
+}
+
+/** Build a scored, evidence-linked finding from one cluster. */
+export function buildFinding(cluster: Cluster, sessions: readonly Trajectory[]): Finding {
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const breakdown = scoreCluster(cluster, sessions);
+  const evidence = cluster.occurrences
+    .flatMap((occ) => evidenceFor(occ, byId.get(occ.sessionId)))
+    .sort(
+      (a, b) =>
+        a.sessionId.localeCompare(b.sessionId) || a.step - b.step || a.signal.localeCompare(b.signal),
+    );
+  const failedIds = new Set(sessions.filter((s) => s.status !== 'done').map((s) => s.id));
+  return {
+    id: cluster.id,
+    title: titleFor(cluster.fingerprint, cluster.occurrences),
+    severity: severityOf(breakdown.score),
+    score: breakdown.score,
+    breakdown,
+    fingerprint: cluster.fingerprint,
+    signalKinds: [...new Set(cluster.occurrences.map((o) => o.signal.kind))].sort(
+      (a, b) => SIGNAL_WEIGHTS[b] - SIGNAL_WEIGHTS[a] || a.localeCompare(b),
+    ),
+    sessionsAffected: cluster.sessionIds.length,
+    sessionsTotal: sessions.length,
+    sessionsFailed: cluster.sessionIds.filter((id) => failedIds.has(id)).length,
+    personas: cluster.personas,
+    evidence,
+    quotes: quotesFor(cluster.occurrences, byId),
+  };
+}
+
+/** Ranked findings for a set of sessions: highest score first, ties broken by id. */
+export function buildFindings(sessions: readonly Trajectory[], options: Partial<DetectorOptions> = {}): Finding[] {
+  return clusterSessions(sessions, options)
+    .map((cluster) => buildFinding(cluster, sessions))
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+}
