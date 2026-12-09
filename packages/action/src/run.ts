@@ -52,6 +52,8 @@ export async function runAction(inputs: ActionInputs, env: Env, deps: ActionDeps
       out: sessionsDir,
       headed: false,
       json: false,
+      maxTokens: undefined,
+      dryRun: false,
       overrides: {
         maxSteps: String(inputs.maxSteps),
         ...(inputs.model ? { model: inputs.model } : {}),

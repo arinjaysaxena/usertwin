@@ -17,6 +17,7 @@ import {
   type SignalKind,
 } from '@usertwin/core';
 import type { RunArgs } from './args.js';
+import { estimateRun, formatEstimate, formatTokens, meterLlm, priceFromEnv, type Estimate } from './budget.js';
 
 export interface SessionSummary {
   id: string;
@@ -33,6 +34,13 @@ export interface RunSummary {
   sessionsDir: string;
   sessions: SessionSummary[];
   completed: number;
+  /** Pre-run worst-case estimate. */
+  estimate: Estimate;
+  /** Estimated tokens actually sent and received; zero for a dry run. */
+  tokensUsed: number;
+  /** Sessions not started because --max-tokens was reached. */
+  skippedForBudget: number;
+  dryRun: boolean;
   /** Process exit code: 0 all completed, 1 otherwise. */
   exitCode: 0 | 1;
 }
@@ -57,17 +65,33 @@ export function planSessions(personas: readonly Persona[], runs: number, maxSess
 
 export async function runSessions(args: RunArgs, env: Env, deps: RunDeps = {}): Promise<RunSummary> {
   const config = loadConfig(env, args.overrides);
-  const llm = (deps.llm ?? createLlm)(config);
+  const prices = priceFromEnv(env);
   const { plan, skipped } = planSessions(args.personas, args.runs, config.maxSessions);
   const progress = deps.onProgress ?? (() => undefined);
   if (skipped > 0) progress(`--max-sessions ${String(config.maxSessions)} reached: skipping ${String(skipped)} planned session(s)`);
 
+  const perPersona = args.personas.map((p) => plan.filter((x) => x.persona.id === p.id).length);
+  const estimate = estimateRun(args.personas, perPersona, config.maxSteps, prices);
+  progress(formatEstimate(estimate));
   const sessionsDir = resolve(args.out);
+  if (args.dryRun) {
+    progress('Dry run: no browser launched, no model called.');
+    return { url: args.url, task: args.task, sessionsDir, sessions: [], completed: 0, estimate, tokensUsed: 0, skippedForBudget: 0, dryRun: true, exitCode: 0 };
+  }
+  const meter = meterLlm((deps.llm ?? createLlm)(config));
+  const llm = meter.llm;
+  let skippedForBudget = 0;
   const browser = await (deps.launch ?? launchChromium)({ headless: !args.headed });
   const sessions: SessionSummary[] = [];
   try {
     for (const [i, { persona }] of plan.entries()) {
       const label = `[${String(i + 1)}/${String(plan.length)}] ${persona.id}`;
+      if (args.maxTokens !== undefined && meter.usage().total >= args.maxTokens) {
+        skippedForBudget = plan.length - i;
+        progress(`--max-tokens ${formatTokens(args.maxTokens)} reached (~${formatTokens(meter.usage().total)} used): skipping ${String(skippedForBudget)} session(s)`);
+        break;
+      }
+      const startedAt = Date.now();
       progress(`${label} starting`);
       const env2 = await openPersonaSession(browser, persona);
       try {
@@ -95,7 +119,7 @@ export async function runSessions(args: RunArgs, env: Env, deps: RunDeps = {}): 
           endReason: trajectory.endReason,
           signals: countSignals(signals),
         });
-        progress(`${label} ${status} after ${String(trajectory.steps.length)} steps`);
+        progress(`${label} ${status} after ${String(trajectory.steps.length)} steps in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
       } finally {
         await env2.close();
       }
@@ -110,7 +134,11 @@ export async function runSessions(args: RunArgs, env: Env, deps: RunDeps = {}): 
     sessionsDir,
     sessions,
     completed,
-    exitCode: completed === sessions.length && sessions.length > 0 ? 0 : 1,
+    estimate,
+    tokensUsed: meter.usage().total,
+    skippedForBudget,
+    dryRun: false,
+    exitCode: completed === sessions.length && sessions.length > 0 && skippedForBudget === 0 ? 0 : 1,
   };
 }
 
@@ -120,6 +148,7 @@ export function formatSummary(summary: RunSummary): string[] {
   const gaveUp = sessions.filter((s) => s.status === 'gave_up' || s.status === 'budget').length;
   const errors = sessions.filter((s) => s.status === 'agent_error').length;
   const median = medianOf(sessions.map((s) => s.steps));
+  if (summary.dryRun) return [`Dry run: ${String(summary.estimate.sessions)} session(s) planned; nothing was executed.`];
   const lines = [
     `${String(sessions.length)} sessions · ${String(summary.completed)} completed · ${String(gaveUp)} gave up${errors ? ` · ${String(errors)} agent errors` : ''} · median ${String(median)} steps`,
   ];
@@ -129,6 +158,8 @@ export function formatSummary(summary: RunSummary): string[] {
       .join(', ');
     lines.push(`  ${s.id.padEnd(22)} ${s.status.padEnd(11)} ${String(s.steps).padStart(2)} steps${signals ? `  ${signals}` : ''}${s.endReason ? `  (${s.endReason})` : ''}`);
   }
+  if (summary.skippedForBudget > 0) lines.push(`Stopped early: ${String(summary.skippedForBudget)} session(s) skipped by --max-tokens`);
+  lines.push(`Model use: ~${formatTokens(summary.tokensUsed)} tokens (estimated)`);
   lines.push(`Sessions: ${summary.sessionsDir}`);
   return lines;
 }

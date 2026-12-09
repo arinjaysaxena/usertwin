@@ -100,6 +100,38 @@ describe('usertwin CLI', () => {
     expect((await readdir(dir)).filter((f) => f.endsWith('.json'))).toHaveLength(1);
   });
 
+  it('prints the estimate and, with --dry-run, runs nothing', async () => {
+    const c = capture();
+    let launched = false;
+    const code = await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir, '--runs', '2', '--dry-run'], {
+      ...c.io,
+      deps: {
+        llm: () => new ScriptedModel([giveUp]),
+        launch: () => {
+          launched = true;
+          return Promise.reject(new Error('should not launch'));
+        },
+      },
+    });
+    expect(code).toBe(0);
+    expect(launched).toBe(false);
+    expect(c.out.join('\n')).toContain('Estimate: 2 session(s)');
+    expect(c.out.join('\n')).toContain('Dry run');
+    expect(await readdir(dir)).toHaveLength(0);
+  });
+
+  it('stops starting sessions once --max-tokens is reached and exits 1', async () => {
+    const c = capture();
+    const code = await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir, '--runs', '3', '--max-tokens', '1'], {
+      ...c.io,
+      deps: { llm: () => new ScriptedModel([giveUp]) },
+    });
+    expect(code).toBe(1);
+    expect(c.out.join('\n')).toContain('--max-tokens 1 reached');
+    expect(c.out.join('\n')).toContain('Stopped early: 2 session(s) skipped by --max-tokens');
+    expect((await readdir(dir)).filter((f) => f.endsWith('.json'))).toHaveLength(1);
+  });
+
   it('counts an unreachable model as a recorded agent error with exit code 1', async () => {
     const c = capture();
     const llm: Llm = { chat: (_m: ChatMessage[]) => Promise.reject(new LlmError('model endpoint unreachable')) };

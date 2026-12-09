@@ -24,6 +24,10 @@ describe('formatSummary', () => {
     task: 't',
     sessionsDir: '/tmp/s',
     completed: 1,
+    estimate: { sessions: 3, maxSteps: 20, inputTokens: 0, outputTokens: 0, cost: undefined },
+    tokensUsed: 1200,
+    skippedForBudget: 0,
+    dryRun: false,
     exitCode: 1,
     sessions: [
       { id: 'novice-aaa', persona: 'novice', status: 'done', steps: 4, endReason: 'Order placed', signals: {} },
@@ -36,6 +40,7 @@ describe('formatSummary', () => {
     const lines = formatSummary(summary);
     expect(lines[0]).toBe('3 sessions · 1 completed · 1 gave up · 1 agent errors · median 4 steps');
     expect(lines.at(-1)).toBe('Sessions: /tmp/s');
+    expect(lines.at(-2)).toBe('Model use: ~1k tokens (estimated)');
   });
 
   it('lists signal counts and the end reason per session', () => {

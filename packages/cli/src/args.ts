@@ -11,14 +11,16 @@ Usage:
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
   usertwin run <url> --task "<text>" [--personas novice,low-vision] [--runs 1]
                      [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
+                     [--max-tokens <n>] [--dry-run]
                      [--model <name>] [--base-url <url>] [--headed] [--json]
 
 Env: USERTWIN_BASE_URL (default http://localhost:11434/v1), USERTWIN_MODEL, USERTWIN_API_KEY,
-     USERTWIN_MAX_STEPS, USERTWIN_MAX_SESSIONS, USERTWIN_CHROMIUM_PATH
+     USERTWIN_MAX_STEPS, USERTWIN_MAX_SESSIONS, USERTWIN_CHROMIUM_PATH,
+     USERTWIN_PRICE_INPUT and USERTWIN_PRICE_OUTPUT (cost per million tokens, for the estimate)
 
 Exit codes: 0 every session completed the task (replay: reproduced), 1 at least one did not
-(replay: diverged from the recording; diff: a new HIGH finding or a lower completion rate),
-2 usage or runtime error`;
+(replay: diverged from the recording; diff: a new HIGH finding or a lower completion rate;
+run: also when --max-tokens stopped the run early), 2 usage or runtime error (--dry-run exits 0)`;
 
 export interface RunArgs {
   url: string;
@@ -28,6 +30,10 @@ export interface RunArgs {
   out: string;
   headed: boolean;
   json: boolean;
+  /** Stop starting sessions once the estimated token use reaches this many tokens. */
+  maxTokens: number | undefined;
+  /** Print the plan and cost estimate, then exit without launching a browser. */
+  dryRun: boolean;
   overrides: { maxSteps?: string; maxSessions?: string; model?: string; baseUrl?: string };
 }
 
@@ -162,6 +168,8 @@ export function parseCli(argv: readonly string[]): Parsed {
         model: { type: 'string' },
         'base-url': { type: 'string' },
         headed: { type: 'boolean', default: false },
+        'max-tokens': { type: 'string' },
+        'dry-run': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
       },
     });
@@ -187,6 +195,8 @@ export function parseCli(argv: readonly string[]): Parsed {
       out: values.out,
       headed: values.headed,
       json: values.json,
+      maxTokens: values['max-tokens'] === undefined ? undefined : positiveInt('--max-tokens', values['max-tokens']),
+      dryRun: values['dry-run'],
       overrides,
     },
   };
