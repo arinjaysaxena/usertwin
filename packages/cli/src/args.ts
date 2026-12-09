@@ -7,6 +7,7 @@ Usage:
   usertwin personas
   usertwin replay <session-id|session.json> [--sessions .usertwin/sessions] [--url <base-url>]
                      [--out .usertwin/replays] [--headed] [--json]
+  usertwin report [--sessions .usertwin/sessions] [--out .usertwin/report.html] [--json]
   usertwin findings [--sessions .usertwin/sessions] [--out .usertwin/findings.json] [--json]
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
   usertwin run <url> --task "<text>" [--personas novice,low-vision] [--runs 1]
@@ -48,6 +49,12 @@ export interface ReplayArgs {
   json: boolean;
 }
 
+export interface ReportArgs {
+  sessions: string;
+  out: string;
+  json: boolean;
+}
+
 export interface FindingsArgs {
   sessions: string;
   out: string;
@@ -67,6 +74,7 @@ export type Parsed =
   | { command: 'personas' }
   | { command: 'run'; args: RunArgs }
   | { command: 'replay'; args: ReplayArgs }
+  | { command: 'report'; args: ReportArgs }
   | { command: 'findings'; args: FindingsArgs }
   | { command: 'diff'; args: DiffArgs };
 
@@ -130,6 +138,16 @@ function parseFindings(rest: readonly string[]): Parsed {
   return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), json: values.json === true } };
 }
 
+function parseReport(rest: readonly string[]): Parsed {
+  const { values, positionals } = strictParse(rest, {
+    sessions: { type: 'string', default: '.usertwin/sessions' },
+    out: { type: 'string', default: '.usertwin/report.html' },
+    json: { type: 'boolean', default: false },
+  });
+  if (positionals.length > 0) throw new ConfigError('report takes no positional arguments; use --sessions <dir>.');
+  return { command: 'report', args: { sessions: String(values.sessions), out: String(values.out), json: values.json === true } };
+}
+
 function parseDiff(rest: readonly string[]): Parsed {
   const { values, positionals } = strictParse(rest, {
     tolerance: { type: 'string', default: '0' },
@@ -148,6 +166,7 @@ export function parseCli(argv: readonly string[]): Parsed {
   if (command === undefined || command === 'help' || command === '--help' || command === '-h') return { command: 'help' };
   if (command === 'personas') return { command: 'personas' };
   if (command === 'replay') return parseReplay(rest);
+  if (command === 'report') return parseReport(rest);
   if (command === 'findings') return parseFindings(rest);
   if (command === 'diff') return parseDiff(rest);
   if (command !== 'run') throw new ConfigError(`Unknown command "${command}". Run: usertwin help`);

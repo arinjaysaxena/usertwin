@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import { main } from '../src/index.js';
 const APPS = fileURLToPath(new URL('../../../test/apps/', import.meta.url));
 
 let server: StaticServer;
+let root: string;
 let dir: string;
 beforeAll(async () => {
   server = await serveStatic(APPS);
@@ -17,10 +18,12 @@ afterAll(async () => {
   await server.close();
 });
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'usertwin-cli-'));
+  root = await mkdtemp(join(tmpdir(), 'usertwin-cli-'));
+  dir = join(root, 'sessions');
+  await mkdir(dir);
 });
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true });
 });
 
 function capture() {
@@ -201,6 +204,35 @@ describe('usertwin CLI', () => {
       const c = capture();
       expect(await main(['replay', 'nope', '--sessions', dir], c.io)).toBe(2);
       expect(c.err.join('\n')).toContain('cannot read session');
+    });
+  });
+
+  describe('report', () => {
+    it('writes report.html beside the sessions after a run, with the data and screenshots embedded', async () => {
+      const c = capture();
+      await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir], { ...c.io, deps: { llm: () => new ScriptedModel([giveUp]) } });
+      const html = await readFile(join(root, 'report.html'), 'utf8');
+      expect(html).toContain('window.__USERTWIN_DATA__=');
+      expect(html).toContain('data:image/png;base64,');
+      expect(c.out.join('\n')).toContain(`Report: ${join(root, 'report.html')}`);
+    });
+
+    it('builds a report from existing sessions with the report command', async () => {
+      await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir], { ...capture().io, deps: { llm: () => new ScriptedModel([giveUp]) } });
+      const c = capture();
+      const file = join(root, 'custom', 'r.html');
+      expect(await main(['report', '--sessions', dir, '--out', file, '--json'], c.io)).toBe(0);
+      const summary = JSON.parse(c.out.join('\n')) as { sessions: number; screenshots: number };
+      expect(summary.sessions).toBe(1);
+      expect(summary.screenshots).toBeGreaterThan(0);
+      expect((await readFile(file, 'utf8')).length).toBeGreaterThan(1000);
+    });
+
+    it('explains what to do when there are no sessions', async () => {
+      const c = capture();
+      await mkdir(dir, { recursive: true });
+      expect(await main(['report', '--sessions', dir, '--out', join(root, 'r.html')], c.io)).toBe(2);
+      expect(c.err.join('\n')).toContain('no sessions found');
     });
   });
 

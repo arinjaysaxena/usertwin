@@ -49,8 +49,8 @@ Rules for v1:
 - [ ] CHANGELOG, version 1.0.0, release notes
 
 ### v1 acceptance criteria
-- [ ] No JavaScript sources outside build output; `tsc -b` clean in strict mode
-- [ ] Every fixture-app flaw is detected as a finding by the scripted model run
+- [x] No JavaScript sources outside build output; `tsc -b` clean in strict mode
+- [x] Every fixture-app flaw is detected as a finding by the scripted model run
 - [x] Replay of a recorded session reproduces the same states without a model
 - [x] Diff correctly reports a new HIGH finding when a fixture flaw is introduced
 - [x] Viewer builds to one HTML file that opens offline

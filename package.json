@@ -19,6 +19,7 @@
     "@types/node": "^22.0.0",
     "eslint": "^9.0.0",
     "globals": "^15.0.0",
+    "jiti": "^2.7.0",
     "playwright": "^1.65.2",
     "tsup": "^8.5.0",
     "typescript": "~5.9.3",
