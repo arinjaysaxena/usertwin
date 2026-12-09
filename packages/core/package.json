@@ -1,6 +1,6 @@
 {
   "name": "@usertwin/core",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Agent loop, browser driver, friction signals and findings for usertwin.",
   "type": "module",
   "license": "MIT",

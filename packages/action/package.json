@@ -1,6 +1,6 @@
 {
   "name": "@usertwin/action",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "GitHub Action: run usertwin personas against a preview URL and check for UX regressions.",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 # usertwin plan
 
-Status: v1 rebuild in progress (TypeScript monorepo), v1 due 2026-12-10. Spec: [docs/DESIGN.md](docs/DESIGN.md).
+Status: v1.0.0 released; working on roadmap. Spec: [docs/DESIGN.md](docs/DESIGN.md).
 
 v0.1 was a JavaScript prototype. v1 is a pnpm-workspace TypeScript monorepo with set-of-marks observation, objective friction signals, cross-session findings, recorded replay for UX regression tests, a React replay viewer and a GitHub Action.
 
@@ -45,8 +45,8 @@ Rules for v1:
 
 ## Milestone 8: v1 release (2026-12-14)
 - [x] CLI polish: budgets, cost estimate, progress output, exit codes
-- [ ] README rewrite with a real report screenshot, quick start, persona reference, Action usage, how it works
-- [ ] CHANGELOG, version 1.0.0, release notes
+- [x] README rewrite with a real report screenshot, quick start, persona reference, Action usage, how it works
+- [x] CHANGELOG, version 1.0.0, release notes
 
 ### v1 acceptance criteria
 - [x] No JavaScript sources outside build output; `tsc -b` clean in strict mode
@@ -54,7 +54,7 @@ Rules for v1:
 - [x] Replay of a recorded session reproduces the same states without a model
 - [x] Diff correctly reports a new HIGH finding when a fixture flaw is introduced
 - [x] Viewer builds to one HTML file that opens offline
-- [ ] CI green with Playwright Chromium
+- [x] CI green with Playwright Chromium
 
 ## Roadmap (after v1, keep working down this list)
 - [ ] Persona authoring from a short description, with validation

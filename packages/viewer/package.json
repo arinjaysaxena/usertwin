@@ -1,6 +1,6 @@
 {
   "name": "@usertwin/viewer",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "React replay viewer for usertwin sessions.",
   "type": "module",
   "license": "MIT",

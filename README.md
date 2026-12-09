@@ -1,64 +1,128 @@
 # usertwin
 
-> Send a synthetic "confused first-time user" into your web app and get a ranked list of the UX problems it hits.
+> Send synthetic first-time users through your web app and get a ranked list of the UX problems they hit, backed by objective friction signals.
 
-You give usertwin a URL, a persona and a task ("sign up for a free account"). A vision-capable model drives a real Chromium through Playwright, thinks aloud at every step, and records hesitations, wrong clicks, dead ends and loops. You get a single self-contained HTML report:
+You give usertwin a URL, one or more personas and a task ("complete the checkout"). A vision-capable model drives a real Chromium through Playwright and thinks aloud at every step. usertwin then decides *what each action actually did* (navigation, DOM change, validation message, or nothing) and computes friction signals from that, rather than asking the model for its opinion. The result is a single offline HTML report, a findings file you can diff between releases, and sessions you can replay without any model.
 
-- **Replay timeline** with a screenshot and the user's inner monologue for each step
-- **Confusion heatmap** over the page, built from where the problems happened
-- **Ranked UX problems** (severity x frequency) with the evidence for each
+![A usertwin report: findings ranked by severity, persona comparison and a step-by-step replay](docs/report.png)
 
-It speaks to any OpenAI-compatible endpoint and defaults to a local Ollama, so nothing leaves your machine unless you point it elsewhere.
+*The screenshot is a report for the `disabled-button` fixture app in `test/apps/`, played by a scripted policy (no model) so it can be reproduced offline; with a real model the think-aloud text and steps differ.*
 
 ## Install
 
-Requires Node 20+ and a Chromium for Playwright.
+Requires Node 20+ and Chromium for Playwright.
 
 ```sh
 git clone https://github.com/arinjaysaxena/usertwin && cd usertwin
 corepack enable && pnpm install && pnpm build
 pnpm exec playwright install chromium
+alias usertwin="node $PWD/packages/cli/dist/bin.js"
 ```
 
-Start a vision-capable local model (default config):
+Model access is provider-neutral: any OpenAI-compatible chat-completions endpoint that accepts image input. The default is a local Ollama:
 
 ```sh
-ollama pull llava
+ollama pull llava          # default model, http://localhost:11434/v1
+# or point at any compatible endpoint
+export USERTWIN_BASE_URL=https://your-endpoint/v1 USERTWIN_MODEL=<vision-model> USERTWIN_API_KEY=...
 ```
 
-## Usage
+## Quick start
 
 ```sh
-node packages/cli/dist/bin.js personas
-node packages/cli/dist/bin.js run https://your-app.example \
-  --task "sign up and invite a teammate" --personas novice,low-vision --runs 3
+usertwin run https://staging.example.com --task "sign up for a free account" --personas novice,low-vision --runs 2
 ```
 
-Options: `--personas` (comma-separated, from `novice`, `skimmer`, `low-vision`, `mobile-impatient`), `--runs` per persona, `--out .usertwin/sessions`, `--max-steps 25`, `--max-sessions 30`, `--model`, `--base-url`, `--headed`, `--json`.
+This prints a cost estimate, runs each persona, and writes:
 
-Configuration via environment: `USERTWIN_BASE_URL` (default `http://localhost:11434/v1`), `USERTWIN_MODEL` (default `llava`), `USERTWIN_API_KEY`, `USERTWIN_MAX_STEPS`, `USERTWIN_MAX_SESSIONS`. Set `USERTWIN_CHROMIUM_PATH` to use a system Chromium.
+- `.usertwin/sessions/<id>.json` plus one screenshot per step (the trajectories),
+- `.usertwin/report.html`, a self-contained report that opens offline.
 
-Each session is saved as a trajectory (`.usertwin/sessions/<id>.json` plus one screenshot per step) and the command prints the friction signals found in it: dead clicks, rage clicks, backtracks, loops, scroll thrash, repeated errors, dwell and give-ups.
+Preview the plan and estimate without launching a browser or calling a model: add `--dry-run`.
 
-Exit codes: `0` every session completed the task, `1` at least one did not, `2` usage or runtime error. That makes it usable as a CI gate.
+## CLI reference
+
+| Command | Purpose |
+|---|---|
+| `usertwin personas` | List the built-in personas |
+| `usertwin run <url> --task "<text>"` | Run personas against a URL and record sessions |
+| `usertwin report` | Rebuild the HTML report from recorded sessions |
+| `usertwin findings` | Group friction across sessions into a findings file |
+| `usertwin diff <baseline.json> <current.json>` | Compare two findings files |
+| `usertwin replay <session-id\|file>` | Re-execute a recorded session without a model |
+
+`run` options: `--personas novice,skimmer,...`, `--runs <n>` per persona, `--out .usertwin/sessions`, `--max-steps 25`, `--max-sessions 30`, `--max-tokens <n>`, `--dry-run`, `--model`, `--base-url`, `--headed`, `--json`.
+`report` options: `--sessions`, `--out .usertwin/report.html`, `--json`.
+`findings` options: `--sessions`, `--out .usertwin/findings.json`, `--json`.
+`diff` options: `--tolerance 0` (completion-rate drop allowed, 0 to 1), `--json`.
+`replay` options: `--sessions`, `--url <base-url>` (replay against another deployment), `--out .usertwin/replays`, `--headed`, `--json`.
+
+Environment: `USERTWIN_BASE_URL`, `USERTWIN_MODEL`, `USERTWIN_API_KEY`, `USERTWIN_MAX_STEPS`, `USERTWIN_MAX_SESSIONS`, `USERTWIN_CHROMIUM_PATH` (use a system Chromium), and `USERTWIN_PRICE_INPUT` / `USERTWIN_PRICE_OUTPUT` (cost per million tokens, used for the cost estimate; leave unset for a local model).
+
+**Budgets and cost.** Before a run, usertwin prints a worst-case estimate (sessions x steps x tokens per step) and a cost when prices are set. `--max-tokens` stops starting new sessions once estimated usage reaches the limit. Token counts are estimates (about 4 characters per token plus a fixed cost per screenshot), good for budgeting, not for billing.
+
+**Exit codes.** `0` every session completed the task (`replay`: reproduced); `1` at least one did not (`replay`: diverged; `diff`: a new HIGH finding or a lower completion rate; `run`: also when `--max-tokens` stopped it early); `2` usage or runtime error. That makes every command usable as a CI gate.
+
+## Personas
+
+| id | who |
+|---|---|
+| `novice` | Nervous first-timer, reads labels literally, avoids anything that sounds irreversible |
+| `skimmer` | Impatient and tech-comfortable, clicks the first plausible big button |
+| `low-vision` | Large text, relies on contrast and visible focus; small or low-contrast targets are easy to miss |
+| `mobile-impatient` | One-handed phone user on a slow connection, expects everything near the top |
+
+Personas change the viewport, touch input, network throttling, how blurry the screenshot is, and the step budget before giving up.
+
+## GitHub Action
+
+Run personas against a preview deployment on every pull request, diff against a stored baseline and get a sticky comment:
+
+```yaml
+- uses: arinjaysaxena/usertwin@v1.0.0
+  with:
+    url: ${{ steps.deploy.outputs.preview-url }}
+    task: sign up for a free account
+    personas: novice,low-vision
+    baseline: .usertwin/baseline.json   # create with: usertwin findings
+    fail-on-new-high: 'true'
+    base-url: ${{ vars.USERTWIN_BASE_URL }}
+    model: ${{ vars.USERTWIN_MODEL }}
+    api-key: ${{ secrets.USERTWIN_API_KEY }}
+```
+
+Outputs: `regression`, `new-high`, `findings-file`. Inputs: `url`, `task`, `personas`, `runs`, `max-steps`, `baseline`, `fail-on-new-high`, `model`, `base-url`, `api-key`, `github-token`, `out`.
 
 ## How it works
 
-1. **Observe.** Interactive elements get numbered boxes drawn on a screenshot, plus an accessibility snapshot. Persona settings change the viewport, network speed and how blurry the screenshot is.
-2. **Think.** The model replies with one validated JSON action and a think-aloud string; invalid output is retried once, then the session is recorded as an agent error.
+1. **Observe.** Interactive elements get numbered boxes drawn on a screenshot, plus an accessibility snapshot.
+2. **Think.** The model replies with one zod-validated action (`click`, `type`, `select`, `scroll`, `back`, `wait`, `done`, `give_up`) and a think-aloud string. Invalid output is retried once, then the session is recorded as an agent error, never silently skipped.
 3. **Act.** The action runs as real pointer and keyboard events.
-4. **Judge the effect.** DOM mutations, navigation, network activity and a perceptual screenshot hash decide whether the action did anything. This is what makes the signals objective.
-5. **Record.** Every step lands in the trajectory file, and the signal detectors run over it.
+4. **Judge the effect.** A MutationObserver, navigation and network monitors and a perceptual screenshot hash classify what the action did, including *nothing*.
+5. **Detect friction.** Computed, not asked: dead click, rage click, backtrack, loop, scroll thrash, repeated error, dwell, give-up.
+6. **Find.** Elements are fingerprinted (role, accessible name, stable selector, URL pattern) so the same problem groups across sessions and personas. Severity combines frequency, signal weight and task impact; axe-core results are correlated with findings; each finding links to its evidence steps and persona quotes.
+7. **Replay and regress.** Recorded sessions replay by fingerprint without a model, and `diff` reports new, resolved and worse findings between two runs.
 
-Tests use fixture apps in `test/apps/` and a scripted model, so they need no network or API key.
+The report has a session list, step timeline with set-of-marks screenshots, an animated cursor path, a click heatmap (dead clicks in red), a findings panel and a persona comparison table.
+
+## Development
+
+```sh
+pnpm install && pnpm build && pnpm typecheck && pnpm lint && pnpm test
+```
+
+Tests use the fixture apps in `test/apps/` (deliberate UX flaws, served locally) and a scripted fake model, so they need no network or API key. Playwright Chromium must be available (`pnpm exec playwright install chromium`, or set `USERTWIN_CHROMIUM_PATH`).
+
+## Known limitations
+
+- Chromium only; Firefox and WebKit are on the roadmap.
+- The opt-in real-model end-to-end suite (`pnpm e2e:model`) is not part of v1; the default tests use a scripted model.
+- Token and cost figures are estimates.
+- No real login credentials: personas operate on public flows or test accounts you provide in the task.
 
 ## Roadmap
 
-- Multi-task sessions and persona mixes in one report
-- Authenticated flows (stored sessions)
-- Mobile viewports and touch targets
-- Diffing reports between releases
-- More personas (screen-reader user, non-native speaker)
+See [PLAN.md](PLAN.md).
 
 ## License
 

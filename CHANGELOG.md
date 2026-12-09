@@ -1,0 +1,27 @@
+# Changelog
+
+## 1.0.0
+
+A ground-up rebuild of the v0.1 JavaScript prototype as a strict TypeScript pnpm monorepo (`core`, `cli`, `viewer`, `action`).
+
+### Added
+- Set-of-marks observation and accessibility snapshots; persona device, network-throttle and low-vision rendering.
+- Full action space with zod-validated model output (one retry, then a recorded agent error).
+- Objective effect detection (DOM mutations, navigation, network, perceptual screenshot hash).
+- Friction signals: dead click, rage click, backtrack, loop, scroll thrash, error repeat, dwell, give-up.
+- Cross-session findings with element fingerprints, severity scoring, evidence links, persona quotes and axe-core correlation.
+- Session trajectories (`.usertwin/sessions/`) and model-free replay by fingerprint (`usertwin replay`).
+- `usertwin findings` and `usertwin diff` for regression checks.
+- React replay viewer built to one offline HTML file: step timeline, cursor path animation, click heatmap, findings panel, persona comparison.
+- `usertwin report`, and `usertwin run` now writes `report.html` next to the sessions.
+- GitHub Action: run personas on a preview URL, diff against a baseline, sticky PR comment, optional failure.
+- CLI budgets: pre-run token and cost estimate, `--max-tokens`, `--dry-run`, per-session timing, documented exit codes.
+- Provider-neutral model access through an OpenAI-compatible endpoint, defaulting to local Ollama.
+
+### Changed
+- The ESLint config is TypeScript, so the repository has no JavaScript sources outside build output.
+
+### Known limitations
+- Chromium only.
+- The opt-in real-model end-to-end suite is not included; default tests use a scripted model and fixture apps.
+- Token and cost figures are estimates.
