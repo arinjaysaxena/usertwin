@@ -39,7 +39,8 @@ Rules for v1:
 - [x] Single-file HTML build and a Playwright smoke test
 
 ## Milestone 7: replay + regression (2026-12-12)
-- [ ] `usertwin replay` (model-free, by fingerprint) and `usertwin diff`
+- [x] `usertwin replay` (model-free, by fingerprint)
+- [ ] `usertwin findings` export and `usertwin diff` of two findings files
 - [ ] GitHub Action: run personas on a preview URL, diff against the baseline, post a sticky comment, optionally fail
 
 ## Milestone 8: v1 release (2026-12-14)

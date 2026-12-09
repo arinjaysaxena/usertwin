@@ -9,7 +9,8 @@ import type { StepInput } from './recorder.js';
 export function stateHash(observation: Pick<Observation, 'url' | 'title' | 'marks'>): string {
   const h = createHash('sha256');
   const url = new URL(observation.url);
-  h.update(`${url.origin}${url.pathname}${url.search}\n${observation.title}\n`);
+  // The origin is left out on purpose: the same flow replayed against a preview deployment is the same state.
+  h.update(`${url.pathname}${url.search}\n${observation.title}\n`);
   for (const m of observation.marks) {
     h.update(`${m.role}|${m.name}|${m.state.disabled === true ? 'd' : ''}${m.state.invalid === true ? 'i' : ''}|${m.selector}\n`);
   }

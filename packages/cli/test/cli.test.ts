@@ -115,4 +115,60 @@ describe('usertwin CLI', () => {
     expect(await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir], c.io)).toBe(2);
     expect(c.err.join('\n')).toContain('maxSteps must be a positive integer');
   });
+
+  describe('replay', () => {
+    const wait = { action: 'wait', think_aloud: 'let me see' } as const;
+    const scroll = { action: 'scroll', direction: 'down', amount: 200, think_aloud: 'maybe below' } as const;
+
+    async function recordSession(): Promise<string> {
+      const c = capture();
+      await main(['run', `${server.url}/disabled-button/`, '--task', 'Complete the checkout', '--out', dir], {
+        ...c.io,
+        deps: { llm: () => new ScriptedModel([wait, scroll, giveUp]) },
+      });
+      const [session] = await loadSessions(dir);
+      if (!session) throw new Error('no session was recorded');
+      return session.id;
+    }
+
+    it('reproduces a recorded session without a model and exits 0', async () => {
+      const id = await recordSession();
+      const out = join(dir, 'replays');
+      const c = capture();
+      const code = await main(['replay', id, '--sessions', dir, '--out', out], c.io);
+      expect(code).toBe(0);
+      expect(c.out.join('\n')).toContain('Reproduced 3/3 steps without a model');
+      const [replayed] = await loadSessions(out);
+      expect(replayed?.id).toBe(`${id}-replay`);
+      expect(replayed?.status).toBe('gave_up');
+    });
+
+    it('replays against another base url and reports machine-readable output', async () => {
+      const id = await recordSession();
+      const other = await serveStatic(APPS);
+      try {
+        const c = capture();
+        const code = await main(['replay', join(dir, `${id}.json`), '--url', other.url, '--out', join(dir, 'r2'), '--json'], c.io);
+        expect(code).toBe(0);
+        const summary = JSON.parse(c.out.join('\n')) as { reproduced: boolean; steps: number; baseUrl: string };
+        expect(summary).toMatchObject({ reproduced: true, steps: 3, baseUrl: other.url });
+      } finally {
+        await other.close();
+      }
+    });
+
+    it('exits 1 and names the step when the app no longer matches', async () => {
+      const id = await recordSession();
+      const c = capture();
+      const code = await main(['replay', id, '--sessions', dir, '--out', join(dir, 'r3'), '--url', `${server.url}/low-contrast/`], c.io);
+      expect(code).toBe(1);
+      expect(c.out.join('\n')).toContain('Diverged at step 0');
+    });
+
+    it('exits 2 when the session does not exist', async () => {
+      const c = capture();
+      expect(await main(['replay', 'nope', '--sessions', dir], c.io)).toBe(2);
+      expect(c.err.join('\n')).toContain('cannot read session');
+    });
+  });
 });

@@ -56,4 +56,22 @@ describe('parseCli', () => {
     expect(() => parseCli(argv)).toThrow(ConfigError);
     expect(() => parseCli(argv)).toThrow(message);
   });
+
+  describe('replay', () => {
+    it('parses a session with defaults', () => {
+      expect(parseCli(['replay', 'novice-1a2b3c'])).toEqual({
+        command: 'replay',
+        args: { session: 'novice-1a2b3c', sessions: '.usertwin/sessions', out: '.usertwin/replays', baseUrl: undefined, headed: false, json: false },
+      });
+    });
+    it('parses every option', () => {
+      const parsed = parseCli(['replay', 'a.json', '--sessions', 's', '--url', 'https://pr-1.dev', '--out', 'o', '--headed', '--json']);
+      expect(parsed).toMatchObject({ command: 'replay', args: { session: 'a.json', sessions: 's', baseUrl: 'https://pr-1.dev', out: 'o', headed: true, json: true } });
+    });
+    it('rejects a missing session, extra sessions and a bad url', () => {
+      expect(() => parseCli(['replay'])).toThrow(ConfigError);
+      expect(() => parseCli(['replay', 'a', 'b'])).toThrow(/one session/);
+      expect(() => parseCli(['replay', 'a', '--url', 'ftp://x'])).toThrow(/--url/);
+    });
+  });
 });

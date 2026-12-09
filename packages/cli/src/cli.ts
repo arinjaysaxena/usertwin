@@ -1,5 +1,6 @@
 import { ConfigError, LlmError, listPersonas, type Env } from '@usertwin/core';
 import { USAGE, parseCli } from './args.js';
+import { formatReplay, replayRecorded } from './replay.js';
 import { formatSummary, runSessions, type RunDeps } from './run.js';
 
 export interface CliIo {
@@ -22,6 +23,20 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
     if (parsed.command === 'personas') {
       for (const p of listPersonas()) out(`${p.id.padEnd(17)} ${p.name} - ${p.description}`);
       return 0;
+    }
+    if (parsed.command === 'replay') {
+      const { args } = parsed;
+      const summary = await replayRecorded(args, {
+        ...(io.deps?.launch ? { launch: io.deps.launch } : {}),
+        onProgress:
+          io.deps?.onProgress ??
+          ((line) => {
+            (args.json ? err : out)(line);
+          }),
+      });
+      if (args.json) out(JSON.stringify(summary, null, 2));
+      else for (const line of formatReplay(summary)) out(line);
+      return summary.exitCode;
     }
     const { args } = parsed;
     // With --json, stdout carries only the JSON document, so progress goes to stderr.
