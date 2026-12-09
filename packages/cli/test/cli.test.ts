@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -169,6 +169,61 @@ describe('usertwin CLI', () => {
       const c = capture();
       expect(await main(['replay', 'nope', '--sessions', dir], c.io)).toBe(2);
       expect(c.err.join('\n')).toContain('cannot read session');
+    });
+  });
+
+  describe('findings and diff', () => {
+    it('exports findings, and diffs a clean baseline against a failing run', async () => {
+      const clean = join(dir, 'clean');
+      const broken = join(dir, 'broken');
+      const done = { action: 'done', summary: 'checked out', think_aloud: 'looks fine' } as const;
+      let c = capture();
+      expect(await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--personas', 'novice,skimmer', '--out', clean], { ...c.io, deps: { llm: () => new ScriptedModel([done, done]) } })).toBe(0);
+      c = capture();
+      expect(await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--personas', 'novice,skimmer', '--out', broken], { ...c.io, deps: { llm: () => new ScriptedModel([giveUp, giveUp]) } })).toBe(1);
+
+      const baselineFile = join(dir, 'baseline.json');
+      const currentFile = join(dir, 'current.json');
+      c = capture();
+      expect(await main(['findings', '--sessions', clean, '--out', baselineFile], c.io)).toBe(0);
+      expect(c.out.join('\n')).toContain('2 sessions · 2 completed · 0 HIGH');
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', currentFile], c.io)).toBe(0);
+      expect(c.out.join('\n')).toContain('2 sessions · 0 completed');
+
+      c = capture();
+      expect(await main(['diff', baselineFile, currentFile], c.io)).toBe(1);
+      const text = c.out.join('\n');
+      expect(text).toContain('Completion 100% -> 0% (-100 pts)');
+      expect(text).toContain('New findings');
+      expect(text).toContain('Regression');
+
+      c = capture();
+      expect(await main(['diff', baselineFile, baselineFile], c.io)).toBe(0);
+      expect(c.out.at(-1)).toBe('No regression');
+
+      c = capture();
+      expect(await main(['diff', currentFile, baselineFile, '--json'], c.io)).toBe(0);
+      expect(JSON.parse(c.out.join('\n')) as { regression: boolean; exitCode: number }).toMatchObject({ regression: false, exitCode: 0 });
+    });
+
+    it('exits 2 for a file that is not valid JSON or does not exist', async () => {
+      const bad = join(dir, 'bad.json');
+      await writeFile(bad, 'nope');
+      let c = capture();
+      expect(await main(['diff', bad, bad], c.io)).toBe(2);
+      expect(c.err.join('\n')).toContain('is not valid JSON');
+      c = capture();
+      expect(await main(['diff', join(dir, 'missing.json'), bad], c.io)).toBe(2);
+      expect(c.err.join('\n')).toContain('cannot read findings');
+    });
+
+    it('exits 2 for a file that is not a findings file', async () => {
+      const bogus = join(dir, 'bogus.json');
+      await writeFile(bogus, '{"hello":1}');
+      const c = capture();
+      expect(await main(['diff', bogus, bogus], c.io)).toBe(2);
+      expect(c.err.join('\n')).toContain('not a version 1 findings file');
     });
   });
 });

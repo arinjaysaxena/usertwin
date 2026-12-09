@@ -40,7 +40,7 @@ Rules for v1:
 
 ## Milestone 7: replay + regression (2026-12-12)
 - [x] `usertwin replay` (model-free, by fingerprint)
-- [ ] `usertwin findings` export and `usertwin diff` of two findings files
+- [x] `usertwin findings` export and `usertwin diff` of two findings files
 - [ ] GitHub Action: run personas on a preview URL, diff against the baseline, post a sticky comment, optionally fail
 
 ## Milestone 8: v1 release (2026-12-14)
@@ -51,8 +51,8 @@ Rules for v1:
 ### v1 acceptance criteria
 - [ ] No JavaScript sources outside build output; `tsc -b` clean in strict mode
 - [ ] Every fixture-app flaw is detected as a finding by the scripted model run
-- [ ] Replay of a recorded session reproduces the same states without a model
-- [ ] Diff correctly reports a new HIGH finding when a fixture flaw is introduced
+- [x] Replay of a recorded session reproduces the same states without a model
+- [x] Diff correctly reports a new HIGH finding when a fixture flaw is introduced
 - [x] Viewer builds to one HTML file that opens offline
 - [ ] CI green with Playwright Chromium
 

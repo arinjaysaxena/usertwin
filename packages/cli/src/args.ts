@@ -1,4 +1,4 @@
-import { parseArgs } from 'node:util';
+import { parseArgs, type ParseArgsConfig } from 'node:util';
 import { ConfigError, parsePersonaList, type Persona } from '@usertwin/core';
 
 export const USAGE = `usertwin - send synthetic users through your web app and measure where they struggle
@@ -7,6 +7,8 @@ Usage:
   usertwin personas
   usertwin replay <session-id|session.json> [--sessions .usertwin/sessions] [--url <base-url>]
                      [--out .usertwin/replays] [--headed] [--json]
+  usertwin findings [--sessions .usertwin/sessions] [--out .usertwin/findings.json] [--json]
+  usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
   usertwin run <url> --task "<text>" [--personas novice,low-vision] [--runs 1]
                      [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
                      [--model <name>] [--base-url <url>] [--headed] [--json]
@@ -15,7 +17,8 @@ Env: USERTWIN_BASE_URL (default http://localhost:11434/v1), USERTWIN_MODEL, USER
      USERTWIN_MAX_STEPS, USERTWIN_MAX_SESSIONS, USERTWIN_CHROMIUM_PATH
 
 Exit codes: 0 every session completed the task (replay: reproduced), 1 at least one did not
-(replay: diverged from the recording), 2 usage or runtime error`;
+(replay: diverged from the recording; diff: a new HIGH finding or a lower completion rate),
+2 usage or runtime error`;
 
 export interface RunArgs {
   url: string;
@@ -39,11 +42,27 @@ export interface ReplayArgs {
   json: boolean;
 }
 
+export interface FindingsArgs {
+  sessions: string;
+  out: string;
+  json: boolean;
+}
+
+export interface DiffArgs {
+  baseline: string;
+  current: string;
+  /** Completion-rate drop (0..1) tolerated before the diff counts as a regression. */
+  tolerance: number;
+  json: boolean;
+}
+
 export type Parsed =
   | { command: 'help' }
   | { command: 'personas' }
   | { command: 'run'; args: RunArgs }
-  | { command: 'replay'; args: ReplayArgs };
+  | { command: 'replay'; args: ReplayArgs }
+  | { command: 'findings'; args: FindingsArgs }
+  | { command: 'diff'; args: DiffArgs };
 
 function positiveInt(name: string, raw: string): number {
   const n = Number(raw);
@@ -86,12 +105,45 @@ function parseReplay(rest: readonly string[]): Parsed {
   };
 }
 
+function strictParse(args: readonly string[], options: NonNullable<ParseArgsConfig['options']>): { values: Record<string, string | boolean | (string | boolean)[] | undefined>; positionals: string[] } {
+  try {
+    const { values, positionals } = parseArgs({ args: [...args], allowPositionals: true, options });
+    return { values, positionals };
+  } catch (e) {
+    throw new ConfigError(e instanceof Error ? e.message : String(e));
+  }
+}
+
+function parseFindings(rest: readonly string[]): Parsed {
+  const { values, positionals } = strictParse(rest, {
+    sessions: { type: 'string', default: '.usertwin/sessions' },
+    out: { type: 'string', default: '.usertwin/findings.json' },
+    json: { type: 'boolean', default: false },
+  });
+  if (positionals.length > 0) throw new ConfigError('findings takes no positional arguments; use --sessions <dir>.');
+  return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), json: values.json === true } };
+}
+
+function parseDiff(rest: readonly string[]): Parsed {
+  const { values, positionals } = strictParse(rest, {
+    tolerance: { type: 'string', default: '0' },
+    json: { type: 'boolean', default: false },
+  });
+  const [baseline, current, ...extra] = positionals;
+  if (!baseline || !current || extra.length > 0) throw new ConfigError('diff needs exactly two files: usertwin diff <baseline.json> <current.json>');
+  const tolerance = Number(values.tolerance);
+  if (!Number.isFinite(tolerance) || tolerance < 0 || tolerance > 1) throw new ConfigError(`--tolerance must be a number from 0 to 1, got "${String(values.tolerance)}"`);
+  return { command: 'diff', args: { baseline, current, tolerance, json: values.json === true } };
+}
+
 /** Parse argv (without the node and script entries). Throws ConfigError for anything the user can fix. */
 export function parseCli(argv: readonly string[]): Parsed {
   const [command, ...rest] = argv;
   if (command === undefined || command === 'help' || command === '--help' || command === '-h') return { command: 'help' };
   if (command === 'personas') return { command: 'personas' };
   if (command === 'replay') return parseReplay(rest);
+  if (command === 'findings') return parseFindings(rest);
+  if (command === 'diff') return parseDiff(rest);
   if (command !== 'run') throw new ConfigError(`Unknown command "${command}". Run: usertwin help`);
 
   let parsed;

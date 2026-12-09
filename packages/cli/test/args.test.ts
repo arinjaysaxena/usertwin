@@ -74,4 +74,19 @@ describe('parseCli', () => {
       expect(() => parseCli(['replay', 'a', '--url', 'ftp://x'])).toThrow(/--url/);
     });
   });
+
+  describe('findings and diff', () => {
+    it('parses findings with defaults and options', () => {
+      expect(parseCli(['findings'])).toEqual({ command: 'findings', args: { sessions: '.usertwin/sessions', out: '.usertwin/findings.json', json: false } });
+      expect(parseCli(['findings', '--sessions', 's', '--out', 'o.json', '--json'])).toMatchObject({ args: { sessions: 's', out: 'o.json', json: true } });
+      expect(() => parseCli(['findings', 'dir'])).toThrow(ConfigError);
+    });
+    it('parses diff with a tolerance and validates it', () => {
+      expect(parseCli(['diff', 'a.json', 'b.json'])).toEqual({ command: 'diff', args: { baseline: 'a.json', current: 'b.json', tolerance: 0, json: false } });
+      expect(parseCli(['diff', 'a.json', 'b.json', '--tolerance', '0.1', '--json'])).toMatchObject({ args: { tolerance: 0.1, json: true } });
+      expect(() => parseCli(['diff', 'a.json'])).toThrow(/exactly two files/);
+      expect(() => parseCli(['diff', 'a', 'b', 'c'])).toThrow(/exactly two files/);
+      expect(() => parseCli(['diff', 'a', 'b', '--tolerance', '2'])).toThrow(/--tolerance/);
+    });
+  });
 });

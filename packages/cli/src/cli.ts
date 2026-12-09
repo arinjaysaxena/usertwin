@@ -1,5 +1,6 @@
-import { ConfigError, LlmError, listPersonas, type Env } from '@usertwin/core';
+import { ConfigError, LlmError, TrajectoryError, listPersonas, type Env } from '@usertwin/core';
 import { USAGE, parseCli } from './args.js';
+import { FindingsReportError, compareFindings, formatDiff, formatFindings, writeFindings } from './findings.js';
 import { formatReplay, replayRecorded } from './replay.js';
 import { formatSummary, runSessions, type RunDeps } from './run.js';
 
@@ -38,6 +39,18 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
       else for (const line of formatReplay(summary)) out(line);
       return summary.exitCode;
     }
+    if (parsed.command === 'findings') {
+      const summary = await writeFindings(parsed.args);
+      if (parsed.args.json) out(JSON.stringify(summary, null, 2));
+      else for (const line of formatFindings(summary)) out(line);
+      return 0;
+    }
+    if (parsed.command === 'diff') {
+      const summary = await compareFindings(parsed.args);
+      if (parsed.args.json) out(JSON.stringify(summary, null, 2));
+      else for (const line of formatDiff(summary)) out(line);
+      return summary.exitCode;
+    }
     const { args } = parsed;
     // With --json, stdout carries only the JSON document, so progress goes to stderr.
     const progressSink = (line: string): void => {
@@ -51,7 +64,7 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
     else for (const line of formatSummary(summary)) out(line);
     return summary.exitCode;
   } catch (e) {
-    if (e instanceof ConfigError) {
+    if (e instanceof ConfigError || e instanceof FindingsReportError || e instanceof TrajectoryError) {
       err(`usertwin: ${e.message}`);
       return 2;
     }
