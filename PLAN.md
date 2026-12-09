@@ -35,7 +35,7 @@ Rules for v1:
 
 ## Milestone 6: viewer (2026-12-11)
 - [x] React viewer: session list, step timeline, set-of-marks screenshots, think-aloud
-- [ ] Cursor path animation, click heatmap, findings panel, persona comparison
+- [x] Cursor path animation, click heatmap, findings panel, persona comparison
 - [ ] Single-file HTML build and a Playwright smoke test
 
 ## Milestone 7: replay + regression (2026-12-12)
