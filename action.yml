@@ -1,0 +1,83 @@
+name: usertwin UX check
+description: Send synthetic users through a preview deployment, compare the findings with a stored baseline and comment on the pull request.
+branding:
+  icon: users
+  color: blue
+inputs:
+  url:
+    description: Preview URL to test.
+    required: true
+  task:
+    description: What the synthetic users should try to do, in plain words.
+    required: true
+  personas:
+    description: Comma-separated persona ids (see `usertwin personas`).
+    default: novice
+  runs:
+    description: Sessions per persona.
+    default: '1'
+  max-steps:
+    description: Upper bound on steps per session.
+    default: '25'
+  baseline:
+    description: Findings file in the repository to compare against (create it with `usertwin findings`).
+    default: .usertwin/baseline.json
+  fail-on-new-high:
+    description: Fail the check when a new HIGH finding appears.
+    default: 'true'
+  model:
+    description: Vision model name for an OpenAI-compatible endpoint.
+    required: false
+  base-url:
+    description: OpenAI-compatible base URL.
+    required: false
+  api-key:
+    description: API key for the model endpoint.
+    required: false
+  github-token:
+    description: Token used to post the pull request comment.
+    default: ${{ github.token }}
+  out:
+    description: Directory for sessions and findings.
+    default: .usertwin
+outputs:
+  regression:
+    description: "true when a new HIGH finding or a lower completion rate was found."
+    value: ${{ steps.run.outputs.regression }}
+  new-high:
+    description: Number of new HIGH findings.
+    value: ${{ steps.run.outputs.new-high }}
+  findings-file:
+    description: Path of the findings JSON written by this run.
+    value: ${{ steps.run.outputs.findings-file }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Build usertwin
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        corepack enable
+        pnpm install --frozen-lockfile
+        pnpm build
+        pnpm exec playwright install --with-deps chromium
+    - id: run
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_TASK: ${{ inputs.task }}
+        INPUT_PERSONAS: ${{ inputs.personas }}
+        INPUT_RUNS: ${{ inputs.runs }}
+        INPUT_MAX-STEPS: ${{ inputs.max-steps }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_FAIL-ON-NEW-HIGH: ${{ inputs.fail-on-new-high }}
+        INPUT_MODEL: ${{ inputs.model }}
+        INPUT_BASE-URL: ${{ inputs.base-url }}
+        INPUT_GITHUB-TOKEN: ${{ inputs.github-token }}
+        INPUT_OUT: ${{ inputs.out }}
+        USERTWIN_API_KEY: ${{ inputs.api-key }}
+      run: node "${{ github.action_path }}/packages/action/dist/main.js"

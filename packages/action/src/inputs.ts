@@ -9,6 +9,12 @@ export interface ActionInputs {
   baseline: string;
   failOnNewHigh: boolean;
   maxSteps: number;
+  /** Where the sessions and findings of this run are written. */
+  out: string;
+  model: string | undefined;
+  baseUrl: string | undefined;
+  /** Token for commenting on the pull request; without one the comment is skipped. */
+  githubToken: string | undefined;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -55,5 +61,9 @@ export function readInputs(env: Env): ActionInputs {
     baseline: input(env, 'baseline') || '.usertwin/baseline.json',
     failOnNewHigh: boolInput(env, 'fail-on-new-high', true),
     maxSteps: intInput(env, 'max-steps', 25),
+    out: input(env, 'out') || '.usertwin',
+    model: input(env, 'model') || undefined,
+    baseUrl: input(env, 'base-url') || undefined,
+    githubToken: input(env, 'github-token') || (env.GITHUB_TOKEN ?? '') || undefined,
   };
 }

@@ -41,7 +41,7 @@ Rules for v1:
 ## Milestone 7: replay + regression (2026-12-12)
 - [x] `usertwin replay` (model-free, by fingerprint)
 - [x] `usertwin findings` export and `usertwin diff` of two findings files
-- [ ] GitHub Action: run personas on a preview URL, diff against the baseline, post a sticky comment, optionally fail
+- [x] GitHub Action: run personas on a preview URL, diff against the baseline, post a sticky comment, optionally fail
 
 ## Milestone 8: v1 release (2026-12-14)
 - [ ] CLI polish: budgets, cost estimate, progress output, exit codes

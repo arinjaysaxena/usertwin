@@ -10,6 +10,13 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@usertwin/core": "workspace:*"
+    "@usertwin/core": "workspace:*",
+    "@usertwin/cli": "workspace:*"
+  },
+  "peerDependencies": {
+    "playwright": ">=1.50.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
   }
 }

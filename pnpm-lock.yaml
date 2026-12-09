@@ -38,9 +38,16 @@ importers:
 
   packages/action:
     dependencies:
+      '@usertwin/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@usertwin/core':
         specifier: workspace:*
         version: link:../core
+    devDependencies:
+      playwright:
+        specifier: ^1.65.2
+        version: 1.65.2
 
   packages/cli:
     dependencies:
