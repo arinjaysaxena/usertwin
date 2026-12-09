@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LlmError, ScriptedModel, loadSessions, serveStatic, type ChatMessage, type Llm, type StaticServer } from '@usertwin/core';
+import { LlmError, ScriptedModel, getPersona, loadSessions, serveStatic, type ChatMessage, type Llm, type StaticServer } from '@usertwin/core';
 import { main } from '../src/index.js';
 
 const APPS = fileURLToPath(new URL('../../../test/apps/', import.meta.url));
@@ -45,6 +45,72 @@ describe('usertwin CLI', () => {
     const c = capture();
     expect(await main(['personas'], c.io)).toBe(0);
     for (const id of ['novice', 'skimmer', 'low-vision', 'mobile-impatient']) expect(c.out.join('\n')).toContain(id);
+  });
+
+  describe('persona commands', () => {
+    const teacher = {
+      ...getPersona('novice'),
+      id: 'teacher',
+      name: 'Retired teacher',
+      device: { viewport: { width: 820, height: 1180 }, touch: true },
+    };
+
+    it('authors a persona with the model and writes it to a file that run accepts', async () => {
+      const c = capture();
+      const file = join(root, 'personas', 'teacher.json');
+      const code = await main(['persona', 'new', 'a retired teacher on a tablet', '--out', file], {
+        ...c.io,
+        deps: { llm: () => new ScriptedModel([{ raw: JSON.stringify(teacher) }]) },
+      });
+      expect(code).toBe(0);
+      expect(c.out.join('\n')).toContain('--persona-file');
+      expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(teacher);
+
+      const run = capture();
+      const runCode = await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--persona-file', file, '--out', dir], {
+        ...run.io,
+        deps: { llm: () => new ScriptedModel([giveUp]) },
+      });
+      expect(runCode).toBe(1);
+      expect((await loadSessions(dir)).map((s) => s.persona)).toEqual(['teacher']);
+    });
+
+    it('prints the persona as JSON when no output file is given', async () => {
+      const c = capture();
+      const code = await main(['persona', 'new', 'a retired teacher on a tablet', '--json'], {
+        ...c.io,
+        deps: { llm: () => new ScriptedModel([{ raw: JSON.stringify(teacher) }]) },
+      });
+      expect(code).toBe(0);
+      expect(JSON.parse(c.out.join('\n'))).toEqual(teacher);
+    });
+
+    it('exits 2 when the model keeps producing invalid personas', async () => {
+      const c = capture();
+      const code = await main(['persona', 'new', 'a retired teacher on a tablet'], {
+        ...c.io,
+        deps: { llm: () => new ScriptedModel([{ raw: 'nope' }, { raw: 'nope' }, { raw: 'nope' }]) },
+      });
+      expect(code).toBe(2);
+      expect(c.err.join('\n')).toContain('after 3 attempts');
+    });
+
+    it('checks persona files and reports each problem', async () => {
+      const good = join(root, 'good.json');
+      const bad = join(root, 'bad.json');
+      await writeFile(good, JSON.stringify(teacher));
+      await writeFile(bad, JSON.stringify({ ...teacher, patience: 0 }));
+      const ok = capture();
+      expect(await main(['persona', 'check', good], ok.io)).toBe(0);
+      expect(ok.out.join('\n')).toContain('ok ');
+      expect(ok.out.join('\n')).toContain('teacher - Retired teacher');
+      const both = capture();
+      expect(await main(['persona', 'check', good, bad], both.io)).toBe(2);
+      expect(both.err.join('\n')).toMatch(/invalid Persona file .*bad\.json.*patience/);
+      const json = capture();
+      expect(await main(['persona', 'check', good, '--json'], json.io)).toBe(0);
+      expect(JSON.parse(json.out.join('\n'))).toEqual([{ file: good, ok: true, personas: ['teacher'] }]);
+    });
   });
 
   it('exits 2 with a clear message for usage errors', async () => {

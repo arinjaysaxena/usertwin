@@ -57,7 +57,7 @@ Rules for v1:
 - [x] CI green with Playwright Chromium
 
 ## Roadmap (after v1, keep working down this list)
-- [ ] Persona authoring from a short description, with validation
+- [x] Persona authoring from a short description, with validation
 - [ ] Multi-task journeys (task chains with state carried across)
 - [ ] Firefox and WebKit support
 - [ ] Compare two URLs side by side (A/B design comparison)

@@ -1,5 +1,5 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util';
-import { ConfigError, parsePersonaList, type Persona } from '@usertwin/core';
+import { ConfigError, loadPersonaFile, parsePersonaList, type Persona } from '@usertwin/core';
 
 export const USAGE = `usertwin - send synthetic users through your web app and measure where they struggle
 
@@ -7,11 +7,14 @@ Usage:
   usertwin personas
   usertwin replay <session-id|session.json> [--sessions .usertwin/sessions] [--url <base-url>]
                      [--out .usertwin/replays] [--headed] [--json]
+  usertwin persona new "<description>" [--id <id>] [--out persona.json] [--model <name>]
+                     [--base-url <url>] [--json]
+  usertwin persona check <persona.json>... [--json]
   usertwin report [--sessions .usertwin/sessions] [--out .usertwin/report.html] [--json]
   usertwin findings [--sessions .usertwin/sessions] [--out .usertwin/findings.json] [--json]
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
   usertwin run <url> --task "<text>" [--personas novice,low-vision] [--runs 1]
-                     [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
+                     [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
                      [--max-tokens <n>] [--dry-run]
                      [--model <name>] [--base-url <url>] [--headed] [--json]
 
@@ -49,6 +52,20 @@ export interface ReplayArgs {
   json: boolean;
 }
 
+export interface PersonaNewArgs {
+  description: string;
+  id: string | undefined;
+  /** Write the persona here instead of printing it. */
+  out: string | undefined;
+  json: boolean;
+  overrides: { model?: string; baseUrl?: string };
+}
+
+export interface PersonaCheckArgs {
+  files: string[];
+  json: boolean;
+}
+
 export interface ReportArgs {
   sessions: string;
   out: string;
@@ -73,6 +90,8 @@ export type Parsed =
   | { command: 'help' }
   | { command: 'personas' }
   | { command: 'run'; args: RunArgs }
+  | { command: 'persona-new'; args: PersonaNewArgs }
+  | { command: 'persona-check'; args: PersonaCheckArgs }
   | { command: 'replay'; args: ReplayArgs }
   | { command: 'report'; args: ReportArgs }
   | { command: 'findings'; args: FindingsArgs }
@@ -138,6 +157,39 @@ function parseFindings(rest: readonly string[]): Parsed {
   return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), json: values.json === true } };
 }
 
+function parsePersona(rest: readonly string[]): Parsed {
+  const [sub, ...tail] = rest;
+  if (sub === 'check') {
+    const { values, positionals } = strictParse(tail, { json: { type: 'boolean', default: false } });
+    if (positionals.length === 0) throw new ConfigError('persona check needs at least one persona .json file.');
+    return { command: 'persona-check', args: { files: positionals, json: values.json === true } };
+  }
+  if (sub !== 'new') throw new ConfigError('Usage: usertwin persona new "<description>" | usertwin persona check <file>...');
+  const { values, positionals } = strictParse(tail, {
+    id: { type: 'string' },
+    out: { type: 'string' },
+    model: { type: 'string' },
+    'base-url': { type: 'string' },
+    json: { type: 'boolean', default: false },
+  });
+  const [description, ...extra] = positionals;
+  if (!description?.trim()) throw new ConfigError('persona new needs a description, e.g. usertwin persona new "a retired teacher on a tablet".');
+  if (extra.length > 0) throw new ConfigError('persona new takes one description; put it in quotes.');
+  const overrides: PersonaNewArgs['overrides'] = {};
+  if (typeof values.model === 'string') overrides.model = values.model;
+  if (typeof values['base-url'] === 'string') overrides.baseUrl = values['base-url'];
+  return {
+    command: 'persona-new',
+    args: {
+      description: description.trim(),
+      id: typeof values.id === 'string' ? values.id : undefined,
+      out: typeof values.out === 'string' ? values.out : undefined,
+      json: values.json === true,
+      overrides,
+    },
+  };
+}
+
 function parseReport(rest: readonly string[]): Parsed {
   const { values, positionals } = strictParse(rest, {
     sessions: { type: 'string', default: '.usertwin/sessions' },
@@ -165,6 +217,7 @@ export function parseCli(argv: readonly string[]): Parsed {
   const [command, ...rest] = argv;
   if (command === undefined || command === 'help' || command === '--help' || command === '-h') return { command: 'help' };
   if (command === 'personas') return { command: 'personas' };
+  if (command === 'persona') return parsePersona(rest);
   if (command === 'replay') return parseReplay(rest);
   if (command === 'report') return parseReport(rest);
   if (command === 'findings') return parseFindings(rest);
@@ -180,6 +233,7 @@ export function parseCli(argv: readonly string[]): Parsed {
         task: { type: 'string' },
         personas: { type: 'string', default: 'novice' },
         persona: { type: 'string' },
+        'persona-file': { type: 'string', multiple: true },
         runs: { type: 'string', default: '1' },
         out: { type: 'string', default: '.usertwin/sessions' },
         'max-steps': { type: 'string' },
@@ -204,12 +258,17 @@ export function parseCli(argv: readonly string[]): Parsed {
   if (values['max-sessions'] !== undefined) overrides.maxSessions = values['max-sessions'];
   if (values.model !== undefined) overrides.model = values.model;
   if (values['base-url'] !== undefined) overrides.baseUrl = values['base-url'];
+  const custom = (values['persona-file'] ?? []).flatMap((file) => loadPersonaFile(file));
+  const chosen = values.persona ?? values.personas;
+  // With custom personas and no explicit choice, the custom personas are the panel.
+  const explicit = values.persona !== undefined || rest.some((a) => a === '--personas' || a.startsWith('--personas='));
+  const personas = custom.length > 0 && !explicit ? custom : parsePersonaList(chosen, custom);
   return {
     command: 'run',
     args: {
       url,
       task: values.task.trim(),
-      personas: parsePersonaList(values.persona ?? values.personas),
+      personas,
       runs: positiveInt('--runs', values.runs),
       out: values.out,
       headed: values.headed,

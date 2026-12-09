@@ -45,13 +45,16 @@ Preview the plan and estimate without launching a browser or calling a model: ad
 | Command | Purpose |
 |---|---|
 | `usertwin personas` | List the built-in personas |
+| `usertwin persona new "<description>"` | Author a persona from a short description with your model; validated before it is written |
+| `usertwin persona check <file>...` | Validate persona JSON files |
 | `usertwin run <url> --task "<text>"` | Run personas against a URL and record sessions |
 | `usertwin report` | Rebuild the HTML report from recorded sessions |
 | `usertwin findings` | Group friction across sessions into a findings file |
 | `usertwin diff <baseline.json> <current.json>` | Compare two findings files |
 | `usertwin replay <session-id\|file>` | Re-execute a recorded session without a model |
 
-`run` options: `--personas novice,skimmer,...`, `--runs <n>` per persona, `--out .usertwin/sessions`, `--max-steps 25`, `--max-sessions 30`, `--max-tokens <n>`, `--dry-run`, `--model`, `--base-url`, `--headed`, `--json`.
+`persona new` options: `--id`, `--out persona.json`, `--model`, `--base-url`, `--json`. A persona file holds one persona or an array; use it with `run --persona-file persona.json` (repeatable). Without `--personas`, the personas from the files are the panel; ids from files can also be mixed into `--personas`.
+`run` options: `--personas novice,skimmer,...`, `--persona-file <file>`, `--runs <n>` per persona, `--out .usertwin/sessions`, `--max-steps 25`, `--max-sessions 30`, `--max-tokens <n>`, `--dry-run`, `--model`, `--base-url`, `--headed`, `--json`.
 `report` options: `--sessions`, `--out .usertwin/report.html`, `--json`.
 `findings` options: `--sessions`, `--out .usertwin/findings.json`, `--json`.
 `diff` options: `--tolerance 0` (completion-rate drop allowed, 0 to 1), `--json`.

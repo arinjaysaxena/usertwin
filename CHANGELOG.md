@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `usertwin persona new "<description>"` authors a persona with the configured model. The reply is validated (schema, patience and viewport limits, touch/viewport consistency, distinct traits, unique id) and the model is told what was wrong and retried up to three times.
+- `usertwin persona check <file>...` validates persona files; `usertwin run --persona-file <file>` runs custom personas, alone or mixed into `--personas`.
+
 ## 1.0.0
 
 A ground-up rebuild of the v0.1 JavaScript prototype as a strict TypeScript pnpm monorepo (`core`, `cli`, `viewer`, `action`).

@@ -1,5 +1,18 @@
-import { dirname, join } from 'node:path';
-import { ConfigError, LlmError, TrajectoryError, listPersonas, type Env } from '@usertwin/core';
+import { dirname, join, resolve } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import {
+  ConfigError,
+  LlmError,
+  TrajectoryError,
+  authorPersona,
+  createLlm,
+  describePersona,
+  listPersonas,
+  loadConfig,
+  loadPersonaFile,
+  type Env,
+  type Llm,
+} from '@usertwin/core';
 import { USAGE, parseCli } from './args.js';
 import { FindingsReportError, compareFindings, formatDiff, formatFindings, writeFindings } from './findings.js';
 import { formatReport, writeReport } from './report.js';
@@ -11,6 +24,20 @@ export interface CliIo {
   out?: (line: string) => void;
   err?: (line: string) => void;
   deps?: RunDeps;
+}
+
+/** The persona commands only need a model client, never a browser. */
+async function personaNew(args: Extract<ReturnType<typeof parseCli>, { command: 'persona-new' }>['args'], env: Env, makeLlm: (config: ReturnType<typeof loadConfig>) => Llm): Promise<{ text: string; lines: string[] }> {
+  const config = loadConfig(env, args.overrides);
+  const persona = await authorPersona(makeLlm(config), args.description, args.id ? { id: args.id } : {});
+  const text = `${JSON.stringify(persona, null, 2)}\n`;
+  if (args.out) {
+    const target = resolve(args.out);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, text, 'utf8');
+    return { text, lines: [`Wrote ${args.out}`, describePersona(persona), `Use it: usertwin run <url> --task "..." --persona-file ${args.out}`] };
+  }
+  return { text, lines: [text.trimEnd()] };
 }
 
 /** Run the CLI and return the process exit code. Nothing here calls process.exit. */
@@ -26,6 +53,30 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
     if (parsed.command === 'personas') {
       for (const p of listPersonas()) out(`${p.id.padEnd(17)} ${p.name} - ${p.description}`);
       return 0;
+    }
+    if (parsed.command === 'persona-new') {
+      const made = await personaNew(parsed.args, io.env ?? process.env, io.deps?.llm ?? createLlm);
+      if (parsed.args.json) out(made.text.trimEnd());
+      else for (const line of made.lines) out(line);
+      return 0;
+    }
+    if (parsed.command === 'persona-check') {
+      const results = parsed.args.files.map((file) => {
+        try {
+          return { file, ok: true as const, personas: loadPersonaFile(file) };
+        } catch (e) {
+          return { file, ok: false as const, error: e instanceof Error ? e.message : String(e) };
+        }
+      });
+      if (parsed.args.json) {
+        out(JSON.stringify(results.map((r) => (r.ok ? { file: r.file, ok: true, personas: r.personas.map((p) => p.id) } : r)), null, 2));
+      } else {
+        for (const r of results) {
+          if (r.ok) for (const p of r.personas) out(`ok ${r.file}: ${describePersona(p)}`);
+          else err(`invalid ${r.error}`);
+        }
+      }
+      return results.every((r) => r.ok) ? 0 : 2;
     }
     if (parsed.command === 'replay') {
       const { args } = parsed;

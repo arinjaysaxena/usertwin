@@ -118,12 +118,18 @@ export function getPersona(id: string): Persona {
   return persona;
 }
 
-/** Parse a comma-separated persona list such as `novice,low-vision`. */
-export function parsePersonaList(list: string): Persona[] {
+/** Parse a comma-separated persona list such as `novice,low-vision`; `custom` personas are looked up first. */
+export function parsePersonaList(list: string, custom: readonly Persona[] = []): Persona[] {
   const ids = list
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
   if (ids.length === 0) throw new ConfigError('Provide at least one persona id');
-  return [...new Set(ids)].map(getPersona);
+  const byId = new Map(custom.map((p) => [p.id, p]));
+  return [...new Set(ids)].map((id) => {
+    const found = byId.get(id);
+    if (found) return found;
+    if (PERSONAS[id]) return getPersona(id);
+    throw new ConfigError(`Unknown persona "${id}". Available: ${[...Object.keys(PERSONAS), ...byId.keys()].join(', ')}`);
+  });
 }

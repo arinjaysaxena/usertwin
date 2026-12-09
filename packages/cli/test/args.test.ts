@@ -1,5 +1,8 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ConfigError } from '@usertwin/core';
+import { ConfigError, getPersona } from '@usertwin/core';
 import { parseCli } from '../src/index.js';
 
 const run = (...rest: string[]) => parseCli(['run', ...rest]);
@@ -90,5 +93,37 @@ describe('parseCli', () => {
       expect(() => parseCli(['diff', 'a', 'b', 'c'])).toThrow(/exactly two files/);
       expect(() => parseCli(['diff', 'a', 'b', '--tolerance', '2'])).toThrow(/--tolerance/);
     });
+  });
+});
+
+describe('persona commands', () => {
+  it('parses persona new with options', () => {
+    expect(parseCli(['persona', 'new', ' a retired teacher ', '--id', 'teacher', '--out', 'p/t.json', '--model', 'm'])).toEqual({
+      command: 'persona-new',
+      args: { description: 'a retired teacher', id: 'teacher', out: 'p/t.json', json: false, overrides: { model: 'm' } },
+    });
+  });
+
+  it('rejects missing descriptions, extra words and unknown subcommands', () => {
+    expect(() => parseCli(['persona', 'new'])).toThrow(/needs a description/);
+    expect(() => parseCli(['persona', 'new', 'a', 'b'])).toThrow(/in quotes/);
+    expect(() => parseCli(['persona', 'list'])).toThrow(/Usage: usertwin persona/);
+    expect(() => parseCli(['persona', 'check'])).toThrow(/at least one/);
+  });
+
+  it('loads --persona-file personas and uses them as the default panel', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'usertwin-args-'));
+    try {
+      const file = join(dir, 'p.json');
+      await writeFile(file, JSON.stringify({ ...getPersona('novice'), id: 'grandma', name: 'Grandma' }));
+      const base = ['run', 'http://x.test', '--task', 't', '--persona-file', file];
+      const only = parseCli(base);
+      expect(only.command === 'run' && only.args.personas.map((p) => p.id)).toEqual(['grandma']);
+      const mixed = parseCli([...base, '--personas', 'skimmer,grandma']);
+      expect(mixed.command === 'run' && mixed.args.personas.map((p) => p.id)).toEqual(['skimmer', 'grandma']);
+      expect(() => parseCli(['run', 'http://x.test', '--task', 't', '--persona-file', join(dir, 'nope.json')])).toThrow(/Cannot read persona file/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
