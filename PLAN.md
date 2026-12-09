@@ -36,7 +36,7 @@ Rules for v1:
 ## Milestone 6: viewer (2026-12-11)
 - [x] React viewer: session list, step timeline, set-of-marks screenshots, think-aloud
 - [x] Cursor path animation, click heatmap, findings panel, persona comparison
-- [ ] Single-file HTML build and a Playwright smoke test
+- [x] Single-file HTML build and a Playwright smoke test
 
 ## Milestone 7: replay + regression (2026-12-12)
 - [ ] `usertwin replay` (model-free, by fingerprint) and `usertwin diff`
@@ -52,7 +52,7 @@ Rules for v1:
 - [ ] Every fixture-app flaw is detected as a finding by the scripted model run
 - [ ] Replay of a recorded session reproduces the same states without a model
 - [ ] Diff correctly reports a new HIGH finding when a fixture flaw is introduced
-- [ ] Viewer builds to one HTML file that opens offline
+- [x] Viewer builds to one HTML file that opens offline
 - [ ] CI green with Playwright Chromium
 
 ## Roadmap (after v1, keep working down this list)
