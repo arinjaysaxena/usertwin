@@ -1,4 +1,4 @@
-import { ConfigError, parsePersonaList, type Persona } from '@usertwin/core';
+import { ConfigError, parseBrowserName, parsePersonaList, type BrowserName, type Persona } from '@usertwin/core';
 
 export interface ActionInputs {
   url: string;
@@ -10,6 +10,8 @@ export interface ActionInputs {
   baseline: string;
   failOnNewHigh: boolean;
   maxSteps: number;
+  /** Engine the synthetic users drive; undefined means Chromium (or USERTWIN_BROWSER). */
+  browser: BrowserName | undefined;
   /** Where the sessions and findings of this run are written. */
   out: string;
   model: string | undefined;
@@ -65,6 +67,7 @@ export function readInputs(env: Env): ActionInputs {
     baseline: input(env, 'baseline') || '.usertwin/baseline.json',
     failOnNewHigh: boolInput(env, 'fail-on-new-high', true),
     maxSteps: intInput(env, 'max-steps', 25),
+    browser: input(env, 'browser') === '' ? undefined : parseBrowserName(input(env, 'browser')),
     out: input(env, 'out') || '.usertwin',
     model: input(env, 'model') || undefined,
     baseUrl: input(env, 'base-url') || undefined,

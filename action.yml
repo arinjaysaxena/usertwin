@@ -19,6 +19,9 @@ inputs:
   max-steps:
     description: Upper bound on steps per session.
     default: '25'
+  browser:
+    description: Browser engine for the synthetic users - chromium, firefox or webkit.
+    default: chromium
   baseline:
     description: Findings file in the repository to compare against (create it with `usertwin findings`).
     default: .usertwin/baseline.json
@@ -59,11 +62,14 @@ runs:
     - name: Build usertwin
       shell: bash
       working-directory: ${{ github.action_path }}
+      env:
+        INPUT_BROWSER: ${{ inputs.browser }}
       run: |
+        case "$INPUT_BROWSER" in chromium|firefox|webkit) ;; *) echo "browser must be chromium, firefox or webkit" >&2; exit 2 ;; esac
         corepack enable
         pnpm install --frozen-lockfile
         pnpm build
-        pnpm exec playwright install --with-deps chromium
+        pnpm exec playwright install --with-deps "$INPUT_BROWSER"
     - id: run
       shell: bash
       working-directory: ${{ github.workspace }}
@@ -73,6 +79,7 @@ runs:
         INPUT_PERSONAS: ${{ inputs.personas }}
         INPUT_RUNS: ${{ inputs.runs }}
         INPUT_MAX-STEPS: ${{ inputs.max-steps }}
+        INPUT_BROWSER: ${{ inputs.browser }}
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_FAIL-ON-NEW-HIGH: ${{ inputs.fail-on-new-high }}
         INPUT_MODEL: ${{ inputs.model }}

@@ -1,12 +1,12 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util';
-import { ConfigError, loadPersonaFile, parsePersonaList, type Persona } from '@usertwin/core';
+import { ConfigError, loadPersonaFile, parseBrowserName, type BrowserName, parsePersonaList, type Persona } from '@usertwin/core';
 
 export const USAGE = `usertwin - send synthetic users through your web app and measure where they struggle
 
 Usage:
   usertwin personas
   usertwin replay <session-id|session.json> [--sessions .usertwin/sessions] [--url <base-url>]
-                     [--out .usertwin/replays] [--headed] [--json]
+                     [--out .usertwin/replays] [--browser chromium|firefox|webkit] [--headed] [--json]
   usertwin persona new "<description>" [--id <id>] [--out persona.json] [--model <name>]
                      [--base-url <url>] [--json]
   usertwin persona check <persona.json>... [--json]
@@ -18,7 +18,7 @@ Usage:
   usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
                      [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
                      [--max-tokens <n>] [--dry-run]
-                     [--model <name>] [--base-url <url>] [--headed] [--json]
+                     [--model <name>] [--base-url <url>] [--browser chromium|firefox|webkit] [--headed] [--json]
 
 Several --task flags form a journey: each persona does the tasks in order in the same browser
 (cookies, storage and the current page carry over) and stops at the first task it does not finish.
@@ -28,7 +28,8 @@ GitHub's API cannot upload images, so screenshots appear as images only with --s
 address where you publish the sessions directory; otherwise the issue names each screenshot file.
 
 Env: USERTWIN_BASE_URL (default http://localhost:11434/v1), USERTWIN_MODEL, USERTWIN_API_KEY,
-     USERTWIN_MAX_STEPS, USERTWIN_MAX_SESSIONS, USERTWIN_CHROMIUM_PATH,
+     USERTWIN_MAX_STEPS, USERTWIN_MAX_SESSIONS, USERTWIN_BROWSER (chromium, firefox or webkit),
+     USERTWIN_BROWSER_PATH (use a system browser; USERTWIN_CHROMIUM_PATH still works for Chromium),
      USERTWIN_PRICE_INPUT and USERTWIN_PRICE_OUTPUT (cost per million tokens, for the estimate)
 
 Exit codes: 0 every session completed the task (replay: reproduced), 1 at least one did not
@@ -43,6 +44,8 @@ export interface RunArgs {
   runs: number;
   out: string;
   headed: boolean;
+  /** Engine to drive; undefined means USERTWIN_BROWSER, then Chromium. */
+  browser: BrowserName | undefined;
   json: boolean;
   /** Stop starting sessions once the estimated token use reaches this many tokens. */
   maxTokens: number | undefined;
@@ -59,6 +62,7 @@ export interface ReplayArgs {
   /** Replay against this deployment instead of the recorded origin. */
   baseUrl: string | undefined;
   headed: boolean;
+  browser: BrowserName | undefined;
   json: boolean;
 }
 
@@ -135,6 +139,7 @@ function parseReplay(rest: readonly string[]): Parsed {
         url: { type: 'string' },
         out: { type: 'string', default: '.usertwin/replays' },
         headed: { type: 'boolean', default: false },
+        browser: { type: 'string' },
         json: { type: 'boolean', default: false },
       },
     });
@@ -154,6 +159,7 @@ function parseReplay(rest: readonly string[]): Parsed {
       out: parsed.values.out,
       baseUrl: url,
       headed: parsed.values.headed,
+      browser: parsed.values.browser === undefined ? undefined : parseBrowserName(parsed.values.browser),
       json: parsed.values.json,
     },
   };
@@ -288,6 +294,7 @@ export function parseCli(argv: readonly string[]): Parsed {
         model: { type: 'string' },
         'base-url': { type: 'string' },
         headed: { type: 'boolean', default: false },
+        browser: { type: 'string' },
         'max-tokens': { type: 'string' },
         'dry-run': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
@@ -322,6 +329,7 @@ export function parseCli(argv: readonly string[]): Parsed {
       runs: positiveInt('--runs', values.runs),
       out: values.out,
       headed: values.headed,
+      browser: values.browser === undefined ? undefined : parseBrowserName(values.browser),
       json: values.json,
       maxTokens: values['max-tokens'] === undefined ? undefined : positiveInt('--max-tokens', values['max-tokens']),
       dryRun: values['dry-run'],

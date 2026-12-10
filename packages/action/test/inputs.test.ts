@@ -8,7 +8,12 @@ describe('readInputs', () => {
   it('applies defaults', () => {
     const inputs = readInputs(base);
     expect(inputs.personas.map((p) => p.id)).toEqual(['novice']);
-    expect(inputs).toMatchObject({ runs: 1, maxSteps: 25, failOnNewHigh: true, baseline: '.usertwin/baseline.json' });
+    expect(inputs).toMatchObject({ runs: 1, maxSteps: 25, browser: undefined, failOnNewHigh: true, baseline: '.usertwin/baseline.json' });
+  });
+
+  it('reads and validates the browser input', () => {
+    expect(readInputs({ ...base, INPUT_BROWSER: 'WebKit' }).browser).toBe('webkit');
+    expect(() => readInputs({ ...base, INPUT_BROWSER: 'safari' })).toThrow(ConfigError);
   });
 
   it('turns each line of the task input into a journey task', () => {

@@ -51,6 +51,7 @@ export async function runAction(inputs: ActionInputs, env: Env, deps: ActionDeps
       runs: inputs.runs,
       out: sessionsDir,
       headed: false,
+      browser: inputs.browser,
       json: false,
       maxTokens: undefined,
       dryRun: false,

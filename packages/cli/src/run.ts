@@ -4,7 +4,8 @@ import {
   countSignals,
   loadConfig,
   createLlm,
-  launchChromium,
+  launchBrowser,
+  type BrowserName,
   openPersonaSession,
   runJourney,
   type Config,
@@ -54,7 +55,7 @@ export interface RunSummary {
 export interface RunDeps {
   /** Replace the model, e.g. with a scripted one in tests. */
   llm?: (config: Config) => Llm;
-  launch?: (options: { headless: boolean }) => Promise<Browser>;
+  launch?: (options: { headless: boolean; browser?: BrowserName }) => Promise<Browser>;
   onProgress?: (line: string) => void;
 }
 
@@ -91,7 +92,7 @@ export async function runSessions(args: RunArgs, env: Env, deps: RunDeps = {}): 
   let skippedForBudget = 0;
   let skippedTasks = 0;
   const overBudget = (): boolean => args.maxTokens !== undefined && meter.usage().total >= args.maxTokens;
-  const browser = await (deps.launch ?? launchChromium)({ headless: !args.headed });
+  const browser = await (deps.launch ?? launchBrowser)({ headless: !args.headed, ...(args.browser ? { browser: args.browser } : {}) });
   const sessions: SessionSummary[] = [];
   try {
     for (const [i, { persona }] of plan.entries()) {

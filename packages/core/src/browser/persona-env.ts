@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
 import type { Persona } from '../personas.js';
+import type { BrowserName } from './launch.js';
 
 /** Chrome DevTools network conditions; throughput is in bytes per second, latency in ms. */
 export interface NetworkProfile {
@@ -18,20 +19,23 @@ export const NETWORK_PROFILES: Readonly<Record<Exclude<Persona['network'], 'none
 export const LOW_VISION_FILTER = 'blur(2px) contrast(0.7) brightness(1.08)';
 export const VISION_STYLE_ID = '__usertwin_vision__';
 
+const MOBILE_SAFARI_UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 const MOBILE_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 
 /** Pure mapping from a persona's device and language settings to Playwright context options. */
-export function contextOptionsFor(persona: Persona): BrowserContextOptions {
+export function contextOptionsFor(persona: Persona, engine: BrowserName = 'chromium'): BrowserContextOptions {
   const { viewport, touch } = persona.device;
   const options: BrowserContextOptions = {
     viewport: { ...viewport },
     locale: persona.language,
     hasTouch: touch,
-    isMobile: touch,
     deviceScaleFactor: touch ? 2 : 1,
   };
-  if (touch) options.userAgent = MOBILE_UA;
+  // Firefox has no mobile emulation mode; touch and the viewport still apply.
+  if (engine !== 'firefox') options.isMobile = touch;
+  if (touch) options.userAgent = engine === 'webkit' ? MOBILE_SAFARI_UA : MOBILE_UA;
   return options;
 }
 
@@ -54,6 +58,34 @@ export async function applyNetworkProfile(
   });
 }
 
+/** Milliseconds a response of `bytes` should take to arrive under `profile`. */
+export function responseDelayMs(profile: NetworkProfile, bytes: number): number {
+  return profile.latencyMs + (bytes / profile.downloadBps) * 1000;
+}
+
+/**
+ * Throttle every request of `context` by delaying its response. This is the fallback for engines
+ * without a Chrome DevTools Protocol session: it models latency and download throughput per
+ * response, which is coarser than CDP but behaves the same way for page loads and fetches.
+ */
+export async function applyRouteThrottle(context: BrowserContext, profile: NetworkProfile): Promise<void> {
+  await context.route('**/*', async (route) => {
+    const request = route.request();
+    if (!/^https?:/.test(request.url())) return route.continue();
+    const upload = request.postDataBuffer()?.length ?? 0;
+    let response;
+    try {
+      response = await route.fetch();
+    } catch {
+      return route.abort();
+    }
+    const body = await response.body();
+    const wait = responseDelayMs(profile, body.length) + (upload / profile.uploadBps) * 1000;
+    await new Promise((done) => setTimeout(done, wait));
+    return route.fulfill({ response, body });
+  });
+}
+
 export interface PersonaSession {
   context: BrowserContext;
   page: Page;
@@ -63,12 +95,14 @@ export interface PersonaSession {
 
 /** Open a page that looks and behaves like the persona's device and connection. */
 export async function openPersonaSession(browser: Browser, persona: Persona): Promise<PersonaSession> {
-  const context = await browser.newContext(contextOptionsFor(persona));
+  const engine = browser.browserType().name() as BrowserName;
+  const context = await browser.newContext(contextOptionsFor(persona, engine));
   try {
     const page = await context.newPage();
     if (persona.network !== 'none') {
-      const session = await context.newCDPSession(page);
-      await applyNetworkProfile(session, NETWORK_PROFILES[persona.network]);
+      const profile = NETWORK_PROFILES[persona.network];
+      if (engine === 'chromium') await applyNetworkProfile(await context.newCDPSession(page), profile);
+      else await applyRouteThrottle(context, profile);
     }
     return { context, page, persona, close: () => context.close() };
   } catch (e) {

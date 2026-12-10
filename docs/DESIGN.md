@@ -43,7 +43,7 @@ On each step the agent receives:
 
 Persona settings change what the agent sees and how it is constrained:
 - **Device:** viewport and touch emulation for mobile personas.
-- **Network:** throttling through CDP for "slow 3G" personas.
+- **Network:** throttling through CDP for "slow 3G" personas on Chromium; on Firefox and WebKit a request-routing fallback delays each response by latency plus transfer time.
 - **Vision:** low-vision personas get a blurred, lower-contrast screenshot through CSS filters.
 - **Behaviour:** patience (a step and time budget before giving up), tech literacy (how literally instructions are read), reading style (skims or reads everything) and language.
 

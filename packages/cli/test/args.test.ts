@@ -17,7 +17,7 @@ describe('parseCli', () => {
   });
 
   it('parses a full run with every option', () => {
-    const parsed = run('https://staging.example.com', '--task', ' Sign up ', '--personas', 'novice,low-vision', '--runs', '3', '--out', 'out', '--max-steps', '9', '--max-sessions', '4', '--max-tokens', '5000', '--dry-run', '--model', 'm', '--base-url', 'http://h/v1', '--headed', '--json');
+    const parsed = run('https://staging.example.com', '--task', ' Sign up ', '--personas', 'novice,low-vision', '--runs', '3', '--out', 'out', '--max-steps', '9', '--max-sessions', '4', '--max-tokens', '5000', '--dry-run', '--model', 'm', '--base-url', 'http://h/v1', '--browser', 'firefox', '--headed', '--json');
     expect(parsed.command).toBe('run');
     if (parsed.command !== 'run') return;
     expect(parsed.args).toMatchObject({
@@ -26,6 +26,7 @@ describe('parseCli', () => {
       runs: 3,
       out: 'out',
       headed: true,
+      browser: 'firefox',
       json: true,
       maxTokens: 5000,
       dryRun: true,
@@ -38,7 +39,12 @@ describe('parseCli', () => {
     const parsed = run('http://localhost:3000', '--task', 't');
     if (parsed.command !== 'run') throw new Error('expected run');
     expect(parsed.args.personas.map((p) => p.id)).toEqual(['novice']);
-    expect(parsed.args).toMatchObject({ runs: 1, out: '.usertwin/sessions', headed: false, json: false, overrides: {} });
+    expect(parsed.args).toMatchObject({ runs: 1, out: '.usertwin/sessions', headed: false, browser: undefined, json: false, overrides: {} });
+  });
+
+  it('rejects an unknown --browser for run and replay', () => {
+    expect(() => run('https://x.dev', '--task', 't', '--browser', 'safari')).toThrow(/browser must be one of/);
+    expect(() => parseCli(['replay', 'a.json', '--browser', 'ie'])).toThrow(/browser must be one of/);
   });
 
   it('accepts --persona as a single-persona alias', () => {
@@ -66,7 +72,7 @@ describe('parseCli', () => {
     it('parses a session with defaults', () => {
       expect(parseCli(['replay', 'novice-1a2b3c'])).toEqual({
         command: 'replay',
-        args: { session: 'novice-1a2b3c', sessions: '.usertwin/sessions', out: '.usertwin/replays', baseUrl: undefined, headed: false, json: false },
+        args: { session: 'novice-1a2b3c', sessions: '.usertwin/sessions', out: '.usertwin/replays', baseUrl: undefined, headed: false, browser: undefined, json: false },
       });
     });
     it('parses every option', () => {

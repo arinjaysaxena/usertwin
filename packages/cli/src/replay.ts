@@ -4,7 +4,8 @@ import {
   ConfigError,
   SessionRecorder,
   getPersona,
-  launchChromium,
+  launchBrowser,
+  type BrowserName,
   loadTrajectory,
   openPersonaSession,
   replaySession,
@@ -13,7 +14,7 @@ import {
 import type { ReplayArgs } from './args.js';
 
 export interface ReplayDeps {
-  launch?: (options: { headless: boolean }) => Promise<Browser>;
+  launch?: (options: { headless: boolean; browser?: BrowserName }) => Promise<Browser>;
   onProgress?: (line: string) => void;
 }
 
@@ -53,7 +54,7 @@ export async function replayRecorded(args: ReplayArgs, deps: ReplayDeps = {}): P
   const replayId = `${source.id}-replay`;
   progress(`replaying ${source.id} (${persona.id}, ${String(source.steps.length)} steps) without a model`);
 
-  const browser = await (deps.launch ?? launchChromium)({ headless: !args.headed });
+  const browser = await (deps.launch ?? launchBrowser)({ headless: !args.headed, ...(args.browser ? { browser: args.browser } : {}) });
   let result: ReplayResult;
   try {
     const env = await openPersonaSession(browser, persona);

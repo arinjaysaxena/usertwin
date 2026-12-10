@@ -5,6 +5,10 @@ import {
   LOW_VISION_FILTER,
   NETWORK_PROFILES,
   applyNetworkProfile,
+  applyRouteThrottle,
+  responseDelayMs,
+  applyRouteThrottle,
+  responseDelayMs,
   contextOptionsFor,
   getPersona,
   launchChromium,
@@ -34,6 +38,48 @@ describe('contextOptionsFor', () => {
     const options = contextOptionsFor(getPersona('novice'));
     expect(options).toMatchObject({ viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
     expect(options.userAgent).toBeUndefined();
+  });
+});
+
+describe('contextOptionsFor per engine', () => {
+  it('omits isMobile on Firefox, which cannot emulate it, but keeps touch and viewport', () => {
+    const options = contextOptionsFor(getPersona('mobile-impatient'), 'firefox');
+    expect(options).toMatchObject({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    expect('isMobile' in options).toBe(false);
+  });
+
+  it('uses a Safari user agent for touch personas on WebKit', () => {
+    const options = contextOptionsFor(getPersona('mobile-impatient'), 'webkit');
+    expect(options.isMobile).toBe(true);
+    expect(options.userAgent).toContain('iPhone');
+  });
+});
+
+describe('responseDelayMs', () => {
+  it('adds latency and transfer time at the profile throughput', () => {
+    expect(responseDelayMs({ latencyMs: 100, downloadBps: 1000, uploadBps: 1000 }, 500)).toBe(600);
+    expect(responseDelayMs({ latencyMs: 2000, downloadBps: 50_000, uploadBps: 50_000 }, 0)).toBe(2000);
+  });
+});
+
+describe('contextOptionsFor per engine', () => {
+  it('omits isMobile on Firefox, which cannot emulate it, but keeps touch and viewport', () => {
+    const options = contextOptionsFor(getPersona('mobile-impatient'), 'firefox');
+    expect(options).toMatchObject({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    expect('isMobile' in options).toBe(false);
+  });
+
+  it('uses a Safari user agent for touch personas on WebKit', () => {
+    const options = contextOptionsFor(getPersona('mobile-impatient'), 'webkit');
+    expect(options.isMobile).toBe(true);
+    expect(options.userAgent).toContain('iPhone');
+  });
+});
+
+describe('responseDelayMs', () => {
+  it('adds latency and transfer time at the profile throughput', () => {
+    expect(responseDelayMs({ latencyMs: 100, downloadBps: 1000, uploadBps: 1000 }, 500)).toBe(600);
+    expect(responseDelayMs({ latencyMs: 2000, downloadBps: 50_000, uploadBps: 50_000 }, 0)).toBe(2000);
   });
 });
 
@@ -112,6 +158,42 @@ describe('persona browser environment', () => {
     const slow = await timed();
     expect(slow).toBeGreaterThanOrEqual(550);
     expect(fast).toBeLessThan(slow);
+    await context.close();
+  });
+
+  it('throttles through request routing, the path engines without CDP use', async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`${server.url}/below-fold/`);
+    const timed = () =>
+      page.evaluate(async (url) => {
+        const t0 = performance.now();
+        const body = await (await fetch(url, { cache: 'no-store' })).text();
+        return { ms: performance.now() - t0, length: body.length };
+      }, `${server.url}/below-fold/`);
+    const fast = await timed();
+    await applyRouteThrottle(context, { latencyMs: 600, downloadBps: 1_000_000, uploadBps: 1_000_000 });
+    const slow = await timed();
+    expect(slow.ms).toBeGreaterThanOrEqual(550);
+    expect(slow.length).toBe(fast.length);
+    await context.close();
+  });
+
+  it('throttles through request routing, the path engines without CDP use', async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`${server.url}/below-fold/`);
+    const timed = () =>
+      page.evaluate(async (url) => {
+        const t0 = performance.now();
+        const body = await (await fetch(url, { cache: 'no-store' })).text();
+        return { ms: performance.now() - t0, length: body.length };
+      }, `${server.url}/below-fold/`);
+    const fast = await timed();
+    await applyRouteThrottle(context, { latencyMs: 600, downloadBps: 1_000_000, uploadBps: 1_000_000 });
+    const slow = await timed();
+    expect(slow.ms).toBeGreaterThanOrEqual(550);
+    expect(slow.length).toBe(fast.length);
     await context.close();
   });
 
