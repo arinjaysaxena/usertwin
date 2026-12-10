@@ -55,7 +55,7 @@ Preview the plan and estimate without launching a browser or calling a model: ad
 | `usertwin replay <session-id\|file>` | Re-execute a recorded session without a model |
 
 `persona new` options: `--id`, `--out persona.json`, `--model`, `--base-url`, `--json`. A persona file holds one persona or an array; use it with `run --persona-file persona.json` (repeatable). Without `--personas`, the personas from the files are the panel; ids from files can also be mixed into `--personas`.
-`run` options: `--personas novice,skimmer,...`, `--persona-file <file>`, `--runs <n>` per persona, `--out .usertwin/sessions`, `--max-steps 25`, `--max-sessions 30`, `--max-tokens <n>`, `--dry-run`, `--model`, `--base-url`, `--browser chromium|firefox|webkit`, `--headed`, `--json`.
+`run` options: `--personas novice,skimmer,...`, `--persona-file <file>`, `--runs <n>` per persona, `--out .usertwin/sessions`, `--max-steps 25`, `--max-sessions 30`, `--max-tokens <n>`, `--concurrency <n>`, `--dry-run`, `--model`, `--base-url`, `--browser chromium|firefox|webkit`, `--headed`, `--json`.
 `report` options: `--sessions`, `--out .usertwin/report.html`, `--json`.
 `findings` options: `--sessions`, `--out .usertwin/findings.json`, `--json`.
 `diff` options: `--tolerance 0` (completion-rate drop allowed, 0 to 1), `--json`.
@@ -99,7 +99,7 @@ Run personas against a preview deployment on every pull request, diff against a 
     api-key: ${{ secrets.USERTWIN_API_KEY }}
 ```
 
-Outputs: `regression`, `new-high`, `findings-file`. Inputs: `url`, `task`, `personas`, `runs`, `max-steps`, `browser`, `baseline`, `fail-on-new-high`, `model`, `base-url`, `api-key`, `github-token`, `out`.
+Outputs: `regression`, `new-high`, `findings-file`. Inputs: `url`, `task`, `personas`, `runs`, `max-steps`, `concurrency`, `browser`, `baseline`, `fail-on-new-high`, `model`, `base-url`, `api-key`, `github-token`, `out`.
 
 ## How it works
 

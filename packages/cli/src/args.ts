@@ -17,8 +17,10 @@ Usage:
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
   usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
                      [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
-                     [--max-tokens <n>] [--dry-run]
+                     [--max-tokens <n>] [--concurrency <n>] [--dry-run]
                      [--model <name>] [--base-url <url>] [--browser chromium|firefox|webkit] [--headed] [--json]
+
+--concurrency runs that many sessions at once, each in its own browser context (default 1).
 
 Several --task flags form a journey: each persona does the tasks in order in the same browser
 (cookies, storage and the current page carry over) and stops at the first task it does not finish.
@@ -47,6 +49,8 @@ export interface RunArgs {
   /** Engine to drive; undefined means USERTWIN_BROWSER, then Chromium. */
   browser: BrowserName | undefined;
   json: boolean;
+  /** Sessions run at the same time, each in its own browser context. */
+  concurrency: number;
   /** Stop starting sessions once the estimated token use reaches this many tokens. */
   maxTokens: number | undefined;
   /** Print the plan and cost estimate, then exit without launching a browser. */
@@ -296,6 +300,7 @@ export function parseCli(argv: readonly string[]): Parsed {
         headed: { type: 'boolean', default: false },
         browser: { type: 'string' },
         'max-tokens': { type: 'string' },
+        concurrency: { type: 'string', default: '1' },
         'dry-run': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
       },
@@ -331,6 +336,7 @@ export function parseCli(argv: readonly string[]): Parsed {
       headed: values.headed,
       browser: values.browser === undefined ? undefined : parseBrowserName(values.browser),
       json: values.json,
+      concurrency: positiveInt('--concurrency', values.concurrency),
       maxTokens: values['max-tokens'] === undefined ? undefined : positiveInt('--max-tokens', values['max-tokens']),
       dryRun: values['dry-run'],
       overrides,

@@ -17,7 +17,7 @@ describe('parseCli', () => {
   });
 
   it('parses a full run with every option', () => {
-    const parsed = run('https://staging.example.com', '--task', ' Sign up ', '--personas', 'novice,low-vision', '--runs', '3', '--out', 'out', '--max-steps', '9', '--max-sessions', '4', '--max-tokens', '5000', '--dry-run', '--model', 'm', '--base-url', 'http://h/v1', '--browser', 'firefox', '--headed', '--json');
+    const parsed = run('https://staging.example.com', '--task', ' Sign up ', '--personas', 'novice,low-vision', '--runs', '3', '--out', 'out', '--max-steps', '9', '--max-sessions', '4', '--max-tokens', '5000', '--dry-run', '--model', 'm', '--base-url', 'http://h/v1', '--browser', 'firefox', '--concurrency', '3', '--headed', '--json');
     expect(parsed.command).toBe('run');
     if (parsed.command !== 'run') return;
     expect(parsed.args).toMatchObject({
@@ -27,6 +27,7 @@ describe('parseCli', () => {
       out: 'out',
       headed: true,
       browser: 'firefox',
+      concurrency: 3,
       json: true,
       maxTokens: 5000,
       dryRun: true,
@@ -39,7 +40,12 @@ describe('parseCli', () => {
     const parsed = run('http://localhost:3000', '--task', 't');
     if (parsed.command !== 'run') throw new Error('expected run');
     expect(parsed.args.personas.map((p) => p.id)).toEqual(['novice']);
-    expect(parsed.args).toMatchObject({ runs: 1, out: '.usertwin/sessions', headed: false, browser: undefined, json: false, overrides: {} });
+    expect(parsed.args).toMatchObject({ runs: 1, out: '.usertwin/sessions', headed: false, browser: undefined, concurrency: 1, json: false, overrides: {} });
+  });
+
+  it('rejects a --concurrency that is not a positive integer', () => {
+    expect(() => run('https://x.dev', '--task', 't', '--concurrency', '0')).toThrow(/--concurrency/);
+    expect(() => run('https://x.dev', '--task', 't', '--concurrency', 'many')).toThrow(/--concurrency/);
   });
 
   it('rejects an unknown --browser for run and replay', () => {

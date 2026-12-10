@@ -19,6 +19,9 @@ inputs:
   max-steps:
     description: Upper bound on steps per session.
     default: '25'
+  concurrency:
+    description: Sessions to run at the same time, each in its own browser context.
+    default: '1'
   browser:
     description: Browser engine for the synthetic users - chromium, firefox or webkit.
     default: chromium
@@ -80,6 +83,7 @@ runs:
         INPUT_RUNS: ${{ inputs.runs }}
         INPUT_MAX-STEPS: ${{ inputs.max-steps }}
         INPUT_BROWSER: ${{ inputs.browser }}
+        INPUT_CONCURRENCY: ${{ inputs.concurrency }}
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_FAIL-ON-NEW-HIGH: ${{ inputs.fail-on-new-high }}
         INPUT_MODEL: ${{ inputs.model }}

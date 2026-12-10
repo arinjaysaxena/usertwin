@@ -53,6 +53,7 @@ export async function runAction(inputs: ActionInputs, env: Env, deps: ActionDeps
       headed: false,
       browser: inputs.browser,
       json: false,
+      concurrency: inputs.concurrency,
       maxTokens: undefined,
       dryRun: false,
       overrides: {

@@ -93,57 +93,82 @@ export async function runSessions(args: RunArgs, env: Env, deps: RunDeps = {}): 
   let skippedTasks = 0;
   const overBudget = (): boolean => args.maxTokens !== undefined && meter.usage().total >= args.maxTokens;
   const browser = await (deps.launch ?? launchBrowser)({ headless: !args.headed, ...(args.browser ? { browser: args.browser } : {}) });
-  const sessions: SessionSummary[] = [];
-  try {
-    for (const [i, { persona }] of plan.entries()) {
-      const label = `[${String(i + 1)}/${String(plan.length)}] ${persona.id}`;
-      if (overBudget()) {
-        skippedForBudget = plan.length - i;
-        progress(`--max-tokens ${formatTokens(args.maxTokens ?? 0)} reached (~${formatTokens(meter.usage().total)} used): skipping ${String(skippedForBudget)} session(s)`);
-        break;
-      }
-      const startedAt = Date.now();
-      progress(`${label} starting`);
-      const env2 = await openPersonaSession(browser, persona);
-      try {
-        const journey = await runJourney({
-          page: env2.page,
-          llm,
-          persona,
-          tasks: args.tasks,
-          startUrl: args.url,
-          sessionsDir,
-          maxSteps: config.maxSteps,
-          // The first task always runs (checked above); later ones respect the token budget.
-          proceed: (index) => index === 0 || !overBudget(),
+  const perPlan: SessionSummary[][] = plan.map(() => []);
+  const total = plan.length;
+  let next = 0;
+  let failure: { error: unknown } | undefined;
+
+  const runOne = async (i: number, persona: Persona): Promise<void> => {
+    const label = `[${String(i + 1)}/${String(total)}] ${persona.id}`;
+    const startedAt = Date.now();
+    progress(`${label} starting`);
+    const env2 = await openPersonaSession(browser, persona);
+    try {
+      const journey = await runJourney({
+        page: env2.page,
+        llm,
+        persona,
+        tasks: args.tasks,
+        startUrl: args.url,
+        sessionsDir,
+        maxSteps: config.maxSteps,
+        // The first task always runs (checked at claim time); later ones respect the token budget.
+        proceed: (index) => index === 0 || !overBudget(),
+      });
+      for (const [index, { trajectory, signals }] of journey.results.entries()) {
+        const status = trajectory.status === 'running' ? 'agent_error' : trajectory.status;
+        perPlan[i]?.push({
+          id: trajectory.id,
+          task: trajectory.task,
+          journey: args.tasks.length > 1 ? journey.journeyId : undefined,
+          persona: persona.id,
+          status,
+          steps: trajectory.steps.length,
+          endReason: trajectory.endReason,
+          signals: countSignals(signals),
         });
-        for (const [index, { trajectory, signals }] of journey.results.entries()) {
-          const status = trajectory.status === 'running' ? 'agent_error' : trajectory.status;
-          sessions.push({
-            id: trajectory.id,
-            task: trajectory.task,
-            journey: args.tasks.length > 1 ? journey.journeyId : undefined,
-            persona: persona.id,
-            status,
-            steps: trajectory.steps.length,
-            endReason: trajectory.endReason,
-            signals: countSignals(signals),
-          });
-          const where = args.tasks.length > 1 ? ` task ${String(index + 1)}/${String(args.tasks.length)}` : '';
-          progress(`${label}${where} ${status} after ${String(trajectory.steps.length)} steps`);
-        }
-        if (journey.skipped.length > 0) {
-          skippedTasks += journey.skipped.length;
-          progress(`${label} stopped: ${String(journey.skipped.length)} later task(s) not run`);
-        }
-        progress(`${label} finished in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
-      } finally {
-        await env2.close();
+        const where = args.tasks.length > 1 ? ` task ${String(index + 1)}/${String(args.tasks.length)}` : '';
+        progress(`${label}${where} ${status} after ${String(trajectory.steps.length)} steps`);
+      }
+      if (journey.skipped.length > 0) {
+        skippedTasks += journey.skipped.length;
+        progress(`${label} stopped: ${String(journey.skipped.length)} later task(s) not run`);
+      }
+      progress(`${label} finished in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
+    } finally {
+      await env2.close();
+    }
+  };
+
+  // Workers claim the next planned session synchronously, so no session is run twice. Each session
+  // gets its own browser context; the token meter is shared, so --max-tokens holds across workers.
+  const worker = async (): Promise<void> => {
+    while (failure === undefined && next < total) {
+      if (overBudget()) {
+        skippedForBudget = total - next;
+        next = total;
+        progress(`--max-tokens ${formatTokens(args.maxTokens ?? 0)} reached (~${formatTokens(meter.usage().total)} used): skipping ${String(skippedForBudget)} session(s)`);
+        return;
+      }
+      const i = next++;
+      const entry = plan[i];
+      if (!entry) return;
+      try {
+        await runOne(i, entry.persona);
+      } catch (error) {
+        failure ??= { error };
       }
     }
+  };
+
+  try {
+    const workers = Math.min(args.concurrency, Math.max(total, 1));
+    await Promise.all(Array.from({ length: workers }, () => worker()));
   } finally {
     await browser.close();
   }
+  if (failure) throw failure.error;
+  const sessions = perPlan.flat();
   const completed = sessions.filter((s) => s.status === 'done').length;
   return {
     url: args.url,

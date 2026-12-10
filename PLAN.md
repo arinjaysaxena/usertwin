@@ -62,4 +62,4 @@ Rules for v1:
 - [ ] Firefox and WebKit support (implemented: `--browser`, `USERTWIN_BROWSER`, action `browser` input, request-routing network throttle; Firefox/WebKit are verified only by the CI `engines` job, so tick this once that job is green)
 - [ ] Compare two URLs side by side (A/B design comparison)
 - [x] Export findings as GitHub issues with screenshots (screenshots embed via `--screenshot-base-url`; the GitHub API has no image upload)
-- [ ] Performance: parallel sessions with browser contexts
+- [x] Performance: parallel sessions with browser contexts (`--concurrency`, action input `concurrency`)

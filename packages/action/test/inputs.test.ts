@@ -8,7 +8,7 @@ describe('readInputs', () => {
   it('applies defaults', () => {
     const inputs = readInputs(base);
     expect(inputs.personas.map((p) => p.id)).toEqual(['novice']);
-    expect(inputs).toMatchObject({ runs: 1, maxSteps: 25, browser: undefined, failOnNewHigh: true, baseline: '.usertwin/baseline.json' });
+    expect(inputs).toMatchObject({ runs: 1, maxSteps: 25, browser: undefined, concurrency: 1, failOnNewHigh: true, baseline: '.usertwin/baseline.json' });
   });
 
   it('reads and validates the browser input', () => {
@@ -29,10 +29,11 @@ describe('readInputs', () => {
       INPUT_RUNS: '3',
       'INPUT_FAIL-ON-NEW-HIGH': 'false',
       'INPUT_MAX-STEPS': '10',
+      INPUT_CONCURRENCY: '4',
       INPUT_BASELINE: 'ux/base.json',
     });
     expect(inputs.personas.map((p) => p.id)).toEqual(['novice', 'low-vision']);
-    expect(inputs).toMatchObject({ runs: 3, maxSteps: 10, failOnNewHigh: false, baseline: 'ux/base.json' });
+    expect(inputs).toMatchObject({ runs: 3, maxSteps: 10, concurrency: 4, failOnNewHigh: false, baseline: 'ux/base.json' });
   });
 
   it.each([

@@ -10,6 +10,8 @@ export interface ActionInputs {
   baseline: string;
   failOnNewHigh: boolean;
   maxSteps: number;
+  /** Sessions run at the same time. */
+  concurrency: number;
   /** Engine the synthetic users drive; undefined means Chromium (or USERTWIN_BROWSER). */
   browser: BrowserName | undefined;
   /** Where the sessions and findings of this run are written. */
@@ -67,6 +69,7 @@ export function readInputs(env: Env): ActionInputs {
     baseline: input(env, 'baseline') || '.usertwin/baseline.json',
     failOnNewHigh: boolInput(env, 'fail-on-new-high', true),
     maxSteps: intInput(env, 'max-steps', 25),
+    concurrency: intInput(env, 'concurrency', 1),
     browser: input(env, 'browser') === '' ? undefined : parseBrowserName(input(env, 'browser')),
     out: input(env, 'out') || '.usertwin',
     model: input(env, 'model') || undefined,

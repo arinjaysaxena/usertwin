@@ -207,6 +207,44 @@ describe('usertwin CLI', () => {
     expect((await readdir(dir)).filter((f) => f.endsWith('.json'))).toHaveLength(1);
   });
 
+  it('runs sessions concurrently in separate contexts and keeps the summary in plan order', async () => {
+    const c = capture();
+    let inFlight = 0;
+    let peak = 0;
+    const llm: Llm = {
+      async chat(_m: ChatMessage[]) {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise((done) => setTimeout(done, 700));
+        inFlight--;
+        return JSON.stringify(giveUp);
+      },
+    };
+    const code = await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir, '--runs', '4', '--concurrency', '2', '--json'], {
+      ...c.io,
+      deps: { llm: () => llm },
+    });
+    expect(code).toBe(1);
+    expect(peak).toBe(2);
+    const summary = JSON.parse(c.out.join('\n')) as { sessions: { id: string; persona: string }[] };
+    expect(summary.sessions).toHaveLength(4);
+    expect(new Set(summary.sessions.map((s) => s.id)).size).toBe(4);
+    expect((await readdir(dir)).filter((f) => f.endsWith('.json'))).toHaveLength(4);
+  });
+
+  it('keeps --max-tokens in force across concurrent workers', async () => {
+    const c = capture();
+    const llm: Llm = { chat: () => Promise.resolve(JSON.stringify(giveUp)) };
+    await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir, '--runs', '5', '--concurrency', '2', '--max-tokens', '1'], {
+      ...c.io,
+      deps: { llm: () => llm },
+    });
+    expect(c.out.join('\n')).toMatch(/--max-tokens 1 reached/);
+    const ran = (await readdir(dir)).filter((f) => f.endsWith('.json')).length;
+    expect(ran).toBeLessThan(5);
+    expect(c.out.join('\n')).toContain(`Stopped early: ${String(5 - ran)} session(s) skipped by --max-tokens`);
+  });
+
   it('prints the estimate and, with --dry-run, runs nothing', async () => {
     const c = capture();
     let launched = false;
