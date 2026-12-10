@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Multi-task journeys: repeat `--task` (or put one task per line in the Action's `task` input) to run a chain of tasks per persona in the same browser, with cookies, storage and the current page carried over and the model told what it already finished. Each task is its own recorded session carrying a `journey` id, position and length; the chain stops at the first task that is not completed. `run --json` gains `tasks`, `skippedTasks` and a per-session `task` and `journey`. Replaying a later task of a journey is refused with an explanation.
 - `usertwin persona new "<description>"` authors a persona with the configured model. The reply is validated (schema, patience and viewport limits, touch/viewport consistency, distinct traits, unique id) and the model is told what was wrong and retried up to three times.
 - `usertwin persona check <file>...` validates persona files; `usertwin run --persona-file <file>` runs custom personas, alone or mixed into `--personas`.
 

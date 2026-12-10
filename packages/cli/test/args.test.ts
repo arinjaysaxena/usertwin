@@ -22,7 +22,7 @@ describe('parseCli', () => {
     if (parsed.command !== 'run') return;
     expect(parsed.args).toMatchObject({
       url: 'https://staging.example.com',
-      task: 'Sign up',
+      tasks: ['Sign up'],
       runs: 3,
       out: 'out',
       headed: true,
@@ -125,5 +125,18 @@ describe('persona commands', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('journeys', () => {
+  it('collects repeated --task flags in order', () => {
+    const parsed = parseCli(['run', 'http://localhost:3000', '--task', ' first ', '--task', 'second', '--task', 'third']);
+    if (parsed.command !== 'run') throw new Error('expected run');
+    expect(parsed.args.tasks).toEqual(['first', 'second', 'third']);
+  });
+
+  it('rejects an empty task anywhere in the chain', () => {
+    expect(() => parseCli(['run', 'http://localhost:3000', '--task', 'a', '--task', '  '])).toThrow(/--task is required and must not be empty/);
+    expect(() => parseCli(['run', 'http://localhost:3000'])).toThrow(/--task is required/);
   });
 });

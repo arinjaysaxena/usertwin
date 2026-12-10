@@ -11,6 +11,12 @@ describe('readInputs', () => {
     expect(inputs).toMatchObject({ runs: 1, maxSteps: 25, failOnNewHigh: true, baseline: '.usertwin/baseline.json' });
   });
 
+  it('turns each line of the task input into a journey task', () => {
+    expect(readInputs(base).tasks).toEqual(['Sign up']);
+    const chain = readInputs({ ...base, INPUT_TASK: ' Sign up \r\n\n Invite a teammate\n' });
+    expect(chain.tasks).toEqual(['Sign up', 'Invite a teammate']);
+  });
+
   it('reads every input, trimming whitespace', () => {
     const inputs = readInputs({
       ...base,

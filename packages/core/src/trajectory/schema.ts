@@ -70,12 +70,23 @@ export const stepSchema = z.object({
 
 export const sessionStatusSchema = z.enum(['running', 'done', 'gave_up', 'budget', 'agent_error']);
 
+/** Position of a session inside a journey: a chain of tasks one persona does in the same browser. */
+export const journeySchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/),
+  /** 1-based position of this task in the chain. */
+  position: z.number().int().min(1),
+  /** Number of tasks in the chain. */
+  of: z.number().int().min(1),
+});
+
 export const trajectorySchema = z.object({
   version: z.literal(TRAJECTORY_VERSION),
   id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/),
   task: z.string(),
   startUrl: z.string(),
   persona: z.string(),
+  /** Present when the session is one task of a multi-task journey. */
+  journey: journeySchema.optional(),
   startedAt: z.string(),
   finishedAt: z.string().optional(),
   status: sessionStatusSchema,
@@ -86,6 +97,7 @@ export const trajectorySchema = z.object({
   a11y: z.array(pageA11ySchema).optional(),
 });
 
+export type Journey = z.infer<typeof journeySchema>;
 export type RecordedMark = z.infer<typeof recordedMarkSchema>;
 export type RecordedEffect = z.infer<typeof effectSchema>;
 export type TrajectoryStep = z.infer<typeof stepSchema>;

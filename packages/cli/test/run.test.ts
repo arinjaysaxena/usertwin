@@ -22,17 +22,19 @@ describe('formatSummary', () => {
   const summary: RunSummary = {
     url: 'http://x.test',
     task: 't',
+    tasks: ['t'],
     sessionsDir: '/tmp/s',
     completed: 1,
     estimate: { sessions: 3, maxSteps: 20, inputTokens: 0, outputTokens: 0, cost: undefined },
     tokensUsed: 1200,
     skippedForBudget: 0,
+    skippedTasks: 0,
     dryRun: false,
     exitCode: 1,
     sessions: [
-      { id: 'novice-aaa', persona: 'novice', status: 'done', steps: 4, endReason: 'Order placed', signals: {} },
-      { id: 'skimmer-bbb', persona: 'skimmer', status: 'gave_up', steps: 8, endReason: 'button does nothing', signals: { dead_click: 3, give_up: 1 } },
-      { id: 'novice-ccc', persona: 'novice', status: 'agent_error', steps: 0, endReason: undefined, signals: {} },
+      { id: 'novice-aaa', task: 't', journey: undefined, persona: 'novice', status: 'done', steps: 4, endReason: 'Order placed', signals: {} },
+      { id: 'skimmer-bbb', task: 't', journey: undefined, persona: 'skimmer', status: 'gave_up', steps: 8, endReason: 'button does nothing', signals: { dead_click: 3, give_up: 1 } },
+      { id: 'novice-ccc', task: 't', journey: undefined, persona: 'novice', status: 'agent_error', steps: 0, endReason: undefined, signals: {} },
     ],
   };
 

@@ -7,7 +7,23 @@ import type { TrajectoryStep } from '../trajectory/schema.js';
 /** How many previous steps are replayed to the model. */
 export const HISTORY_WINDOW = 6;
 
-export function systemPrompt(persona: Persona, task: string): string {
+/** A task finished earlier in the same journey, and how the persona summed it up. */
+export interface EarlierTask {
+  task: string;
+  summary: string;
+}
+
+function journeyLines(earlier: readonly EarlierTask[]): string[] {
+  if (earlier.length === 0) return [];
+  return [
+    '',
+    'You are carrying on in the same browser tab, signed in and set up exactly as your earlier tasks left it:',
+    ...earlier.map((e, i) => `${String(i + 1)}. ${e.task} - done${e.summary ? `: ${e.summary}` : ''}`),
+    'Do not repeat finished tasks; start from the page you are on now.',
+  ];
+}
+
+export function systemPrompt(persona: Persona, task: string, earlier: readonly EarlierTask[] = []): string {
   const reading =
     persona.readingStyle === 'skims'
       ? 'You skim: you read headings and button text, not paragraphs.'
@@ -25,6 +41,8 @@ export function systemPrompt(persona: Persona, task: string): string {
     reading,
     literacy,
     `You will give up after about ${String(persona.patience)} steps if you are not getting anywhere.`,
+    '',
+    ...journeyLines(earlier),
     '',
     `Your goal: ${task}`,
     '',
@@ -63,16 +81,18 @@ export interface PromptInput {
   history: readonly TrajectoryStep[];
   /** Steps left including this one. */
   stepsLeft: number;
+  /** Tasks already finished earlier in the same journey. */
+  earlier?: readonly EarlierTask[];
 }
 
 /** Build the chat messages for one step: system role, recent history, page text, screenshot. */
-export function buildMessages({ persona, task, observation, history, stepsLeft }: PromptInput): ChatMessage[] {
+export function buildMessages({ persona, task, observation, history, stepsLeft, earlier = [] }: PromptInput): ChatMessage[] {
   const recent = history.slice(-HISTORY_WINDOW).map(describeStep);
   const scroll = observation.scroll;
   const where =
     scroll.maxY > 0 ? `scrolled ${String(Math.round(scroll.y))}px of ${String(Math.round(scroll.maxY))}px` : 'the page does not scroll';
   const text = [
-    recent.length ? `What you have done so far:\n${recent.join('\n')}\n` : 'This is your first look at the site.\n',
+    recent.length ? `What you have done so far:\n${recent.join('\n')}\n` : earlier.length ? 'You have just started this task.\n' : 'This is your first look at the site.\n',
     `Current page: ${observation.title || '(untitled)'} (${observation.url}); ${where}.`,
     observation.offscreen > 0 ? `${String(observation.offscreen)} more controls are off screen.` : '',
     'Controls you can use:',
@@ -86,7 +106,7 @@ export function buildMessages({ persona, task, observation, history, stepsLeft }
     .filter((l, i, all) => l !== '' || all[i - 1] !== '')
     .join('\n');
   return [
-    { role: 'system', content: systemPrompt(persona, task) },
+    { role: 'system', content: systemPrompt(persona, task, earlier) },
     { role: 'user', content: [{ type: 'text', text }, imagePart(observation.screenshot.toString('base64'))] },
   ];
 }

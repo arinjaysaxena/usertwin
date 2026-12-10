@@ -47,7 +47,7 @@ Preview the plan and estimate without launching a browser or calling a model: ad
 | `usertwin personas` | List the built-in personas |
 | `usertwin persona new "<description>"` | Author a persona from a short description with your model; validated before it is written |
 | `usertwin persona check <file>...` | Validate persona JSON files |
-| `usertwin run <url> --task "<text>"` | Run personas against a URL and record sessions |
+| `usertwin run <url> --task "<text>" [--task ...]` | Run personas against a URL and record sessions; several tasks form a journey |
 | `usertwin report` | Rebuild the HTML report from recorded sessions |
 | `usertwin findings` | Group friction across sessions into a findings file |
 | `usertwin diff <baseline.json> <current.json>` | Compare two findings files |
@@ -61,6 +61,8 @@ Preview the plan and estimate without launching a browser or calling a model: ad
 `replay` options: `--sessions`, `--url <base-url>` (replay against another deployment), `--out .usertwin/replays`, `--headed`, `--json`.
 
 Environment: `USERTWIN_BASE_URL`, `USERTWIN_MODEL`, `USERTWIN_API_KEY`, `USERTWIN_MAX_STEPS`, `USERTWIN_MAX_SESSIONS`, `USERTWIN_CHROMIUM_PATH` (use a system Chromium), and `USERTWIN_PRICE_INPUT` / `USERTWIN_PRICE_OUTPUT` (cost per million tokens, used for the cost estimate; leave unset for a local model).
+
+**Journeys.** Repeat `--task` to chain tasks: `usertwin run https://app.example.com --task "sign up" --task "invite a teammate"`. Each persona does the tasks in order in one browser, so cookies, storage and the current page carry over, and the model is told what it already finished. Every task is still its own recorded session (with a `journey` id, position and length), so reports, findings and signals work per task. A journey stops at the first task that is not completed; the tasks after it are reported as not run and the exit code is `1`. `--max-sessions` counts journeys, and the cost estimate multiplies by the number of tasks. A later task of a journey cannot be replayed on its own, because it starts from state its earlier tasks created; replay the first task. In the Action, put one task per line in `task`.
 
 **Budgets and cost.** Before a run, usertwin prints a worst-case estimate (sessions x steps x tokens per step) and a cost when prices are set. `--max-tokens` stops starting new sessions once estimated usage reaches the limit. Token counts are estimates (about 4 characters per token plus a fixed cost per screenshot), good for budgeting, not for billing.
 

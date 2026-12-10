@@ -8,7 +8,7 @@ inputs:
     description: Preview URL to test.
     required: true
   task:
-    description: What the synthetic users should try to do, in plain words.
+    description: What the synthetic users should try to do, in plain words. Put one task per line to run a journey (tasks in order, same browser, stopping at the first one not completed).
     required: true
   personas:
     description: Comma-separated persona ids (see `usertwin personas`).

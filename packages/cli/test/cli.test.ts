@@ -146,6 +146,44 @@ describe('usertwin CLI', () => {
     expect(c.out.join('\n')).toContain('1 sessions · 1 completed');
   });
 
+  it('runs several --task flags as a journey and stops at the first task that is not completed', async () => {
+    const c = capture();
+    const done = { action: 'done', summary: 'first done', think_aloud: 'ok' } as const;
+    const url = `${server.url}/disabled-button/`;
+    const code = await main(['run', url, '--task', 'one', '--task', 'two', '--task', 'three', '--out', dir, '--json'], {
+      ...c.io,
+      deps: { llm: () => new ScriptedModel([done, giveUp]) },
+    });
+    expect(code).toBe(1);
+    const summary = JSON.parse(c.out.join('\n')) as { task: string; tasks: string[]; skippedTasks: number; sessions: { task: string; journey: string; status: string }[] };
+    expect(summary.tasks).toEqual(['one', 'two', 'three']);
+    expect(summary.task).toBe('one → two → three');
+    expect(summary.sessions.map((s) => [s.task, s.status])).toEqual([
+      ['one', 'done'],
+      ['two', 'gave_up'],
+    ]);
+    expect(new Set(summary.sessions.map((s) => s.journey)).size).toBe(1);
+    expect(summary.skippedTasks).toBe(1);
+    const stored = await loadSessions(dir);
+    expect(stored.map((s) => s.journey?.position).sort()).toEqual([1, 2]);
+    expect(stored.every((s) => s.journey?.of === 3)).toBe(true);
+  });
+
+  it('refuses to replay a later task of a journey on its own', async () => {
+    const c = capture();
+    const done = { action: 'done', summary: 'ok', think_aloud: 'ok' } as const;
+    await main(['run', `${server.url}/disabled-button/`, '--task', 'one', '--task', 'two', '--out', dir], {
+      ...c.io,
+      deps: { llm: () => new ScriptedModel([done, done]) },
+    });
+    const second = (await loadSessions(dir)).find((s) => s.journey?.position === 2);
+    expect(second).toBeDefined();
+    const r = capture();
+    const code = await main(['replay', second?.id ?? '', '--sessions', dir, '--out', join(root, 'replays')], r.io);
+    expect(code).toBe(2);
+    expect(r.err.join('\n')).toContain('task 2 of 2');
+  });
+
   it('emits machine-readable JSON with progress on stderr', async () => {
     const c = capture();
     const code = await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir, '--json'], {

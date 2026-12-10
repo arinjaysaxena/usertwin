@@ -11,7 +11,7 @@ import { detectSignals, type FrictionSignal } from '../signals/detectors.js';
 import { captureStep } from '../trajectory/capture.js';
 import type { SessionRecorder } from '../trajectory/recorder.js';
 import type { Trajectory } from '../trajectory/schema.js';
-import { buildMessages } from './prompt.js';
+import { buildMessages, type EarlierTask } from './prompt.js';
 
 export interface SessionOptions {
   page: Page;
@@ -19,6 +19,11 @@ export interface SessionOptions {
   persona: Persona;
   task: string;
   startUrl: string;
+  /**
+   * Tasks already finished in this browser, oldest first. When present the session continues from
+   * the current page (cookies, storage and location carry over) instead of loading `startUrl`.
+   */
+  earlier?: readonly EarlierTask[];
   recorder: SessionRecorder;
   /** Upper bound on steps; the persona's patience lowers it further. */
   maxSteps: number;
@@ -40,6 +45,7 @@ export async function runSession(options: SessionOptions): Promise<SessionResult
   const now = options.now ?? (() => new Date());
   const budget = Math.max(1, Math.min(options.maxSteps, persona.patience));
   const touch = persona.device.touch;
+  const earlier = options.earlier ?? [];
   let monitor: EffectMonitor | undefined;
 
   const finish = async (status: Parameters<SessionRecorder['finish']>[0], reason?: string): Promise<SessionResult> => {
@@ -48,7 +54,7 @@ export async function runSession(options: SessionOptions): Promise<SessionResult
   };
 
   try {
-    await page.goto(options.startUrl, { waitUntil: 'load' });
+    if (earlier.length === 0) await page.goto(options.startUrl, { waitUntil: 'load' });
     monitor = await EffectMonitor.attach(page);
     for (let n = 0; n < budget; n++) {
       const startedAt = now();
@@ -63,6 +69,7 @@ export async function runSession(options: SessionOptions): Promise<SessionResult
         observation,
         history: recorder.snapshot.steps,
         stepsLeft: budget - n,
+        earlier,
       });
       let action: Action;
       try {

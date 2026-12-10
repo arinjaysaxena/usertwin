@@ -2,7 +2,8 @@ import { ConfigError, parsePersonaList, type Persona } from '@usertwin/core';
 
 export interface ActionInputs {
   url: string;
-  task: string;
+  /** One task per line of the `task` input; several tasks run as a journey. */
+  tasks: string[];
   personas: Persona[];
   runs: number;
   /** Path of the baseline findings file, relative to the repository root. */
@@ -50,12 +51,15 @@ export function readInputs(env: Env): ActionInputs {
   } catch {
     throw new ConfigError(`Input "url" must be an http(s) URL, got "${url}"`);
   }
-  const task = input(env, 'task');
-  if (task === '') throw new ConfigError('Input "task" is required: what the synthetic users should try to do');
+  const tasks = input(env, 'task')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  if (tasks.length === 0) throw new ConfigError('Input "task" is required: what the synthetic users should try to do');
   const personas = parsePersonaList(input(env, 'personas') || 'novice');
   return {
     url,
-    task,
+    tasks,
     personas,
     runs: intInput(env, 'runs', 1),
     baseline: input(env, 'baseline') || '.usertwin/baseline.json',

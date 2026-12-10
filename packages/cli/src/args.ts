@@ -13,10 +13,13 @@ Usage:
   usertwin report [--sessions .usertwin/sessions] [--out .usertwin/report.html] [--json]
   usertwin findings [--sessions .usertwin/sessions] [--out .usertwin/findings.json] [--json]
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
-  usertwin run <url> --task "<text>" [--personas novice,low-vision] [--runs 1]
+  usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
                      [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
                      [--max-tokens <n>] [--dry-run]
                      [--model <name>] [--base-url <url>] [--headed] [--json]
+
+Several --task flags form a journey: each persona does the tasks in order in the same browser
+(cookies, storage and the current page carry over) and stops at the first task it does not finish.
 
 Env: USERTWIN_BASE_URL (default http://localhost:11434/v1), USERTWIN_MODEL, USERTWIN_API_KEY,
      USERTWIN_MAX_STEPS, USERTWIN_MAX_SESSIONS, USERTWIN_CHROMIUM_PATH,
@@ -28,7 +31,8 @@ run: also when --max-tokens stopped the run early), 2 usage or runtime error (--
 
 export interface RunArgs {
   url: string;
-  task: string;
+  /** One or more tasks; with several they run as a journey, in order, in one browser. */
+  tasks: string[];
   personas: Persona[];
   runs: number;
   out: string;
@@ -230,7 +234,7 @@ export function parseCli(argv: readonly string[]): Parsed {
       args: [...rest],
       allowPositionals: true,
       options: {
-        task: { type: 'string' },
+        task: { type: 'string', multiple: true },
         personas: { type: 'string', default: 'novice' },
         persona: { type: 'string' },
         'persona-file': { type: 'string', multiple: true },
@@ -252,7 +256,10 @@ export function parseCli(argv: readonly string[]): Parsed {
   const { values, positionals } = parsed;
   const [url] = positionals;
   if (!url || !/^https?:\/\//.test(url)) throw new ConfigError('A start URL (http:// or https://) is required.');
-  if (!values.task?.trim()) throw new ConfigError('--task is required, e.g. --task "sign up for a free account".');
+  const tasks = (values.task ?? []).map((t) => t.trim());
+  if (tasks.length === 0 || tasks.some((t) => t === '')) {
+    throw new ConfigError('--task is required and must not be empty, e.g. --task "sign up for a free account".');
+  }
   const overrides: RunArgs['overrides'] = {};
   if (values['max-steps'] !== undefined) overrides.maxSteps = values['max-steps'];
   if (values['max-sessions'] !== undefined) overrides.maxSessions = values['max-sessions'];
@@ -267,7 +274,7 @@ export function parseCli(argv: readonly string[]): Parsed {
     command: 'run',
     args: {
       url,
-      task: values.task.trim(),
+      tasks,
       personas,
       runs: positiveInt('--runs', values.runs),
       out: values.out,

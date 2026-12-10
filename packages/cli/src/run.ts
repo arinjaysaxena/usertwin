@@ -1,14 +1,12 @@
 import { resolve } from 'node:path';
 import type { Browser } from 'playwright';
 import {
-  SessionRecorder,
   countSignals,
   loadConfig,
-  newSessionId,
   createLlm,
   launchChromium,
   openPersonaSession,
-  runSession,
+  runJourney,
   type Config,
   type Env,
   type Llm,
@@ -21,6 +19,10 @@ import { estimateRun, formatEstimate, formatTokens, meterLlm, priceFromEnv, type
 
 export interface SessionSummary {
   id: string;
+  /** The task this session attempted. */
+  task: string;
+  /** Journey the session belongs to, when the run has several tasks. */
+  journey: string | undefined;
   persona: string;
   status: Exclude<SessionStatus, 'running'>;
   steps: number;
@@ -30,7 +32,9 @@ export interface SessionSummary {
 
 export interface RunSummary {
   url: string;
+  /** The tasks joined with " → "; `tasks` has them separately. */
   task: string;
+  tasks: string[];
   sessionsDir: string;
   sessions: SessionSummary[];
   completed: number;
@@ -40,6 +44,8 @@ export interface RunSummary {
   tokensUsed: number;
   /** Sessions not started because --max-tokens was reached. */
   skippedForBudget: number;
+  /** Tasks of a journey that never ran because an earlier task failed or --max-tokens was reached. */
+  skippedTasks: number;
   dryRun: boolean;
   /** Process exit code: 0 all completed, 1 otherwise. */
   exitCode: 0 | 1;
@@ -70,56 +76,66 @@ export async function runSessions(args: RunArgs, env: Env, deps: RunDeps = {}): 
   const progress = deps.onProgress ?? (() => undefined);
   if (skipped > 0) progress(`--max-sessions ${String(config.maxSessions)} reached: skipping ${String(skipped)} planned session(s)`);
 
-  const perPersona = args.personas.map((p) => plan.filter((x) => x.persona.id === p.id).length);
+  // Every task of a journey is a model-driven session, so the estimate scales with the chain.
+  const perPersona = args.personas.map((p) => plan.filter((x) => x.persona.id === p.id).length * args.tasks.length);
   const estimate = estimateRun(args.personas, perPersona, config.maxSteps, prices);
   progress(formatEstimate(estimate));
   const sessionsDir = resolve(args.out);
+  const task = args.tasks.join(' → ');
   if (args.dryRun) {
     progress('Dry run: no browser launched, no model called.');
-    return { url: args.url, task: args.task, sessionsDir, sessions: [], completed: 0, estimate, tokensUsed: 0, skippedForBudget: 0, dryRun: true, exitCode: 0 };
+    return { url: args.url, task, tasks: args.tasks, sessionsDir, sessions: [], completed: 0, estimate, tokensUsed: 0, skippedForBudget: 0, skippedTasks: 0, dryRun: true, exitCode: 0 };
   }
   const meter = meterLlm((deps.llm ?? createLlm)(config));
   const llm = meter.llm;
   let skippedForBudget = 0;
+  let skippedTasks = 0;
+  const overBudget = (): boolean => args.maxTokens !== undefined && meter.usage().total >= args.maxTokens;
   const browser = await (deps.launch ?? launchChromium)({ headless: !args.headed });
   const sessions: SessionSummary[] = [];
   try {
     for (const [i, { persona }] of plan.entries()) {
       const label = `[${String(i + 1)}/${String(plan.length)}] ${persona.id}`;
-      if (args.maxTokens !== undefined && meter.usage().total >= args.maxTokens) {
+      if (overBudget()) {
         skippedForBudget = plan.length - i;
-        progress(`--max-tokens ${formatTokens(args.maxTokens)} reached (~${formatTokens(meter.usage().total)} used): skipping ${String(skippedForBudget)} session(s)`);
+        progress(`--max-tokens ${formatTokens(args.maxTokens ?? 0)} reached (~${formatTokens(meter.usage().total)} used): skipping ${String(skippedForBudget)} session(s)`);
         break;
       }
       const startedAt = Date.now();
       progress(`${label} starting`);
       const env2 = await openPersonaSession(browser, persona);
       try {
-        const recorder = await SessionRecorder.start(sessionsDir, {
-          task: args.task,
-          startUrl: args.url,
-          persona: persona.id,
-          id: newSessionId(persona.id),
-        });
-        const { trajectory, signals } = await runSession({
+        const journey = await runJourney({
           page: env2.page,
           llm,
           persona,
-          task: args.task,
+          tasks: args.tasks,
           startUrl: args.url,
-          recorder,
+          sessionsDir,
           maxSteps: config.maxSteps,
+          // The first task always runs (checked above); later ones respect the token budget.
+          proceed: (index) => index === 0 || !overBudget(),
         });
-        const status = trajectory.status === 'running' ? 'agent_error' : trajectory.status;
-        sessions.push({
-          id: trajectory.id,
-          persona: persona.id,
-          status,
-          steps: trajectory.steps.length,
-          endReason: trajectory.endReason,
-          signals: countSignals(signals),
-        });
-        progress(`${label} ${status} after ${String(trajectory.steps.length)} steps in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
+        for (const [index, { trajectory, signals }] of journey.results.entries()) {
+          const status = trajectory.status === 'running' ? 'agent_error' : trajectory.status;
+          sessions.push({
+            id: trajectory.id,
+            task: trajectory.task,
+            journey: args.tasks.length > 1 ? journey.journeyId : undefined,
+            persona: persona.id,
+            status,
+            steps: trajectory.steps.length,
+            endReason: trajectory.endReason,
+            signals: countSignals(signals),
+          });
+          const where = args.tasks.length > 1 ? ` task ${String(index + 1)}/${String(args.tasks.length)}` : '';
+          progress(`${label}${where} ${status} after ${String(trajectory.steps.length)} steps`);
+        }
+        if (journey.skipped.length > 0) {
+          skippedTasks += journey.skipped.length;
+          progress(`${label} stopped: ${String(journey.skipped.length)} later task(s) not run`);
+        }
+        progress(`${label} finished in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
       } finally {
         await env2.close();
       }
@@ -130,15 +146,17 @@ export async function runSessions(args: RunArgs, env: Env, deps: RunDeps = {}): 
   const completed = sessions.filter((s) => s.status === 'done').length;
   return {
     url: args.url,
-    task: args.task,
+    task,
+    tasks: args.tasks,
     sessionsDir,
     sessions,
     completed,
     estimate,
     tokensUsed: meter.usage().total,
     skippedForBudget,
+    skippedTasks,
     dryRun: false,
-    exitCode: completed === sessions.length && sessions.length > 0 && skippedForBudget === 0 ? 0 : 1,
+    exitCode: completed === sessions.length && sessions.length > 0 && skippedForBudget === 0 && skippedTasks === 0 ? 0 : 1,
   };
 }
 
@@ -156,8 +174,10 @@ export function formatSummary(summary: RunSummary): string[] {
     const signals = Object.entries(s.signals)
       .map(([kind, n]) => `${kind} x${String(n)}`)
       .join(', ');
-    lines.push(`  ${s.id.padEnd(22)} ${s.status.padEnd(11)} ${String(s.steps).padStart(2)} steps${signals ? `  ${signals}` : ''}${s.endReason ? `  (${s.endReason})` : ''}`);
+    const task = s.journey ? `  [${s.task.length > 40 ? `${s.task.slice(0, 39)}…` : s.task}]` : '';
+    lines.push(`  ${s.id.padEnd(22)} ${s.status.padEnd(11)} ${String(s.steps).padStart(2)} steps${task}${signals ? `  ${signals}` : ''}${s.endReason ? `  (${s.endReason})` : ''}`);
   }
+  if (summary.skippedTasks > 0) lines.push(`${String(summary.skippedTasks)} journey task(s) did not run because an earlier task was not completed or --max-tokens was reached`);
   if (summary.skippedForBudget > 0) lines.push(`Stopped early: ${String(summary.skippedForBudget)} session(s) skipped by --max-tokens`);
   lines.push(`Model use: ~${formatTokens(summary.tokensUsed)} tokens (estimated)`);
   lines.push(`Sessions: ${summary.sessionsDir}`);

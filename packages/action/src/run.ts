@@ -46,7 +46,7 @@ export async function runAction(inputs: ActionInputs, env: Env, deps: ActionDeps
   const summary = await runSessions(
     {
       url: inputs.url,
-      task: inputs.task,
+      tasks: inputs.tasks,
       personas: inputs.personas,
       runs: inputs.runs,
       out: sessionsDir,
@@ -72,7 +72,7 @@ export async function runAction(inputs: ActionInputs, env: Env, deps: ActionDeps
   // A missing baseline is normal on the first run; an unreadable or invalid one must not pass silently.
   const baseline = existsSync(baselinePath) ? await loadFindingsReport(baselinePath) : undefined;
   const diff = baseline ? diffFindings(baseline, report) : undefined;
-  const comment = renderComment({ url: inputs.url, task: inputs.task, report, diff, baselinePath: inputs.baseline, failOnNewHigh: inputs.failOnNewHigh });
+  const comment = renderComment({ url: inputs.url, task: inputs.tasks.join(' → '), report, diff, baselinePath: inputs.baseline, failOnNewHigh: inputs.failOnNewHigh });
 
   let commented: ActionResult['commented'] = 'skipped';
   const target = await pullRequestTarget(env, inputs);

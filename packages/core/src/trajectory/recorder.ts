@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { PageA11y } from '../a11y/schema.js';
-import { trajectorySchema, TRAJECTORY_VERSION, type SessionStatus, type Trajectory, type TrajectoryStep } from './schema.js';
+import { trajectorySchema, TRAJECTORY_VERSION, type Journey, type SessionStatus, type Trajectory, type TrajectoryStep } from './schema.js';
 
 /** Default location of recorded sessions, relative to the project being tested. */
 export const DEFAULT_SESSIONS_DIR = '.usertwin/sessions';
@@ -11,6 +11,8 @@ export interface SessionInit {
   task: string;
   startUrl: string;
   persona: string;
+  /** Set when this session is one task of a multi-task journey. */
+  journey?: Journey;
   /** Session id; generated from the persona and a random suffix when omitted. */
   id?: string;
   now?: () => Date;
@@ -48,6 +50,7 @@ export class SessionRecorder {
       task: init.task,
       startUrl: init.startUrl,
       persona: init.persona,
+      ...(init.journey ? { journey: init.journey } : {}),
       startedAt: this.now().toISOString(),
       status: 'running',
       steps: [],

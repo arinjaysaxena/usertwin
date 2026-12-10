@@ -41,6 +41,12 @@ export function resolveSessionFile(session: string, sessionsDir: string): string
 export async function replayRecorded(args: ReplayArgs, deps: ReplayDeps = {}): Promise<ReplaySummary> {
   const file = resolveSessionFile(args.session, args.sessions);
   const source = await loadTrajectory(file);
+  if (source.journey && source.journey.position > 1) {
+    throw new ConfigError(
+      `${source.id} is task ${String(source.journey.position)} of ${String(source.journey.of)} in journey ${source.journey.id} and starts from state its earlier tasks created; ` +
+        'replay the first task of the journey instead.',
+    );
+  }
   const persona = getPersona(source.persona);
   const progress = deps.onProgress ?? (() => undefined);
   const outDir = resolve(args.out);
