@@ -15,6 +15,7 @@ import {
 } from '@usertwin/core';
 import { USAGE, parseCli } from './args.js';
 import { FindingsReportError, compareFindings, formatDiff, formatFindings, writeFindings } from './findings.js';
+import { formatIssues, exportIssues, type IssuesDeps } from './issues.js';
 import { formatReport, writeReport } from './report.js';
 import { formatReplay, replayRecorded } from './replay.js';
 import { formatSummary, runSessions, type RunDeps } from './run.js';
@@ -23,7 +24,7 @@ export interface CliIo {
   env?: Env;
   out?: (line: string) => void;
   err?: (line: string) => void;
-  deps?: RunDeps;
+  deps?: RunDeps & IssuesDeps;
 }
 
 /** The persona commands only need a model client, never a browser. */
@@ -102,6 +103,12 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
       const summary = await writeFindings(parsed.args);
       if (parsed.args.json) out(JSON.stringify(summary, null, 2));
       else for (const line of formatFindings(summary)) out(line);
+      return 0;
+    }
+    if (parsed.command === 'issues') {
+      const summary = await exportIssues(parsed.args, io.env ?? process.env, io.deps?.fetch ? { fetch: io.deps.fetch } : {});
+      if (parsed.args.json) out(JSON.stringify(summary, null, 2));
+      else for (const line of formatIssues(summary)) out(line);
       return 0;
     }
     if (parsed.command === 'diff') {

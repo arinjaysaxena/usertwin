@@ -61,5 +61,5 @@ Rules for v1:
 - [x] Multi-task journeys (task chains with state carried across)
 - [ ] Firefox and WebKit support
 - [ ] Compare two URLs side by side (A/B design comparison)
-- [ ] Export findings as GitHub issues with screenshots
+- [x] Export findings as GitHub issues with screenshots (screenshots embed via `--screenshot-base-url`; the GitHub API has no image upload)
 - [ ] Performance: parallel sessions with browser contexts

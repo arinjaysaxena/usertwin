@@ -12,6 +12,8 @@ Usage:
   usertwin persona check <persona.json>... [--json]
   usertwin report [--sessions .usertwin/sessions] [--out .usertwin/report.html] [--json]
   usertwin findings [--sessions .usertwin/sessions] [--out .usertwin/findings.json] [--json]
+  usertwin issues --repo <owner/name> [--sessions .usertwin/sessions] [--min-severity MEDIUM] [--label usertwin]
+                     [--screenshot-base-url <url>] [--dry-run] [--json]
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
   usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
                      [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
@@ -20,6 +22,10 @@ Usage:
 
 Several --task flags form a journey: each persona does the tasks in order in the same browser
 (cookies, storage and the current page carry over) and stops at the first task it does not finish.
+
+'issues' files one GitHub issue per finding (token in GITHUB_TOKEN); findings already filed are skipped.
+GitHub's API cannot upload images, so screenshots appear as images only with --screenshot-base-url, the
+address where you publish the sessions directory; otherwise the issue names each screenshot file.
 
 Env: USERTWIN_BASE_URL (default http://localhost:11434/v1), USERTWIN_MODEL, USERTWIN_API_KEY,
      USERTWIN_MAX_STEPS, USERTWIN_MAX_SESSIONS, USERTWIN_CHROMIUM_PATH,
@@ -90,6 +96,16 @@ export interface DiffArgs {
   json: boolean;
 }
 
+export interface IssuesArgs {
+  repo: string;
+  sessions: string;
+  minSeverity: 'HIGH' | 'MEDIUM' | 'LOW';
+  label: string;
+  screenshotBaseUrl: string | undefined;
+  dryRun: boolean;
+  json: boolean;
+}
+
 export type Parsed =
   | { command: 'help' }
   | { command: 'personas' }
@@ -99,7 +115,8 @@ export type Parsed =
   | { command: 'replay'; args: ReplayArgs }
   | { command: 'report'; args: ReportArgs }
   | { command: 'findings'; args: FindingsArgs }
-  | { command: 'diff'; args: DiffArgs };
+  | { command: 'diff'; args: DiffArgs }
+  | { command: 'issues'; args: IssuesArgs };
 
 function positiveInt(name: string, raw: string): number {
   const n = Number(raw);
@@ -159,6 +176,31 @@ function parseFindings(rest: readonly string[]): Parsed {
   });
   if (positionals.length > 0) throw new ConfigError('findings takes no positional arguments; use --sessions <dir>.');
   return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), json: values.json === true } };
+}
+
+function parseIssues(rest: readonly string[]): Parsed {
+  const { values, positionals } = strictParse(rest, {
+    repo: { type: 'string' },
+    sessions: { type: 'string', default: '.usertwin/sessions' },
+    'min-severity': { type: 'string', default: 'MEDIUM' },
+    label: { type: 'string', default: 'usertwin' },
+    'screenshot-base-url': { type: 'string' },
+    'dry-run': { type: 'boolean', default: false },
+    json: { type: 'boolean', default: false },
+  });
+  if (positionals.length > 0) throw new ConfigError('issues takes no positional arguments; use --repo <owner/name>.');
+  const repo = typeof values.repo === 'string' ? values.repo : '';
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new ConfigError('issues needs --repo <owner/name>.');
+  const severity = String(values['min-severity']).toUpperCase();
+  if (severity !== 'HIGH' && severity !== 'MEDIUM' && severity !== 'LOW') throw new ConfigError(`--min-severity must be HIGH, MEDIUM or LOW, got "${String(values['min-severity'])}"`);
+  const base = values['screenshot-base-url'];
+  if (base !== undefined && (typeof base !== 'string' || !/^https?:\/\//.test(base))) throw new ConfigError('--screenshot-base-url must be an http:// or https:// address.');
+  const label = String(values.label).trim();
+  if (label === '') throw new ConfigError('--label must not be empty.');
+  return {
+    command: 'issues',
+    args: { repo, sessions: String(values.sessions), minSeverity: severity, label, screenshotBaseUrl: base, dryRun: values['dry-run'] === true, json: values.json === true },
+  };
 }
 
 function parsePersona(rest: readonly string[]): Parsed {
@@ -226,6 +268,7 @@ export function parseCli(argv: readonly string[]): Parsed {
   if (command === 'report') return parseReport(rest);
   if (command === 'findings') return parseFindings(rest);
   if (command === 'diff') return parseDiff(rest);
+  if (command === 'issues') return parseIssues(rest);
   if (command !== 'run') throw new ConfigError(`Unknown command "${command}". Run: usertwin help`);
 
   let parsed;

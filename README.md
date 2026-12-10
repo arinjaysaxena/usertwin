@@ -51,6 +51,7 @@ Preview the plan and estimate without launching a browser or calling a model: ad
 | `usertwin report` | Rebuild the HTML report from recorded sessions |
 | `usertwin findings` | Group friction across sessions into a findings file |
 | `usertwin diff <baseline.json> <current.json>` | Compare two findings files |
+| `usertwin issues --repo <owner/name>` | File a GitHub issue per finding (token in `GITHUB_TOKEN`; `--dry-run` to preview; `--screenshot-base-url` to embed screenshots) |
 | `usertwin replay <session-id\|file>` | Re-execute a recorded session without a model |
 
 `persona new` options: `--id`, `--out persona.json`, `--model`, `--base-url`, `--json`. A persona file holds one persona or an array; use it with `run --persona-file persona.json` (repeatable). Without `--personas`, the personas from the files are the panel; ids from files can also be mixed into `--personas`.
