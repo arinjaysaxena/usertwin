@@ -25,6 +25,9 @@ inputs:
   browser:
     description: Browser engine for the synthetic users - chromium, firefox or webkit.
     default: chromium
+  storage-state:
+    description: Playwright storage-state JSON file (cookies and local storage, for example written by the workflow after a login step) so the synthetic users start signed in. Keep it out of git.
+    required: false
   baseline:
     description: Findings file in the repository to compare against (create it with `usertwin findings`).
     default: .usertwin/baseline.json
@@ -84,6 +87,7 @@ runs:
         INPUT_MAX-STEPS: ${{ inputs.max-steps }}
         INPUT_BROWSER: ${{ inputs.browser }}
         INPUT_CONCURRENCY: ${{ inputs.concurrency }}
+        INPUT_STORAGE-STATE: ${{ inputs.storage-state }}
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_FAIL-ON-NEW-HIGH: ${{ inputs.fail-on-new-high }}
         INPUT_MODEL: ${{ inputs.model }}

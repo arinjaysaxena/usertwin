@@ -6,6 +6,7 @@ import {
   createLlm,
   launchBrowser,
   type BrowserName,
+  loadStorageState,
   openPersonaSession,
   runJourney,
   type Config,
@@ -87,6 +88,7 @@ export async function runSessions(args: RunArgs, env: Env, deps: RunDeps = {}): 
     progress('Dry run: no browser launched, no model called.');
     return { url: args.url, task, tasks: args.tasks, sessionsDir, sessions: [], completed: 0, estimate, tokensUsed: 0, skippedForBudget: 0, skippedTasks: 0, dryRun: true, exitCode: 0 };
   }
+  const storageState = args.storageState === undefined ? undefined : loadStorageState(args.storageState);
   const meter = meterLlm((deps.llm ?? createLlm)(config));
   const llm = meter.llm;
   let skippedForBudget = 0;
@@ -102,7 +104,7 @@ export async function runSessions(args: RunArgs, env: Env, deps: RunDeps = {}): 
     const label = `[${String(i + 1)}/${String(total)}] ${persona.id}`;
     const startedAt = Date.now();
     progress(`${label} starting`);
-    const env2 = await openPersonaSession(browser, persona);
+    const env2 = await openPersonaSession(browser, persona, { storageState });
     try {
       const journey = await runJourney({
         page: env2.page,

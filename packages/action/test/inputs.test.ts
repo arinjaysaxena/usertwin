@@ -5,6 +5,11 @@ import { readInputs } from '../src/inputs.js';
 const base = { INPUT_URL: 'https://preview.example.com', INPUT_TASK: 'Sign up' };
 
 describe('readInputs', () => {
+  it('reads the optional storage-state file', () => {
+    expect(readInputs(base).storageState).toBeUndefined();
+    expect(readInputs({ ...base, 'INPUT_STORAGE-STATE': ' auth/state.json ' }).storageState).toBe('auth/state.json');
+  });
+
   it('applies defaults', () => {
     const inputs = readInputs(base);
     expect(inputs.personas.map((p) => p.id)).toEqual(['novice']);

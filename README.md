@@ -56,15 +56,17 @@ Preview the plan and estimate without launching a browser or calling a model: ad
 | `usertwin replay <session-id\|file>` | Re-execute a recorded session without a model |
 
 `persona new` options: `--id`, `--out persona.json`, `--model`, `--base-url`, `--json`. A persona file holds one persona or an array; use it with `run --persona-file persona.json` (repeatable). Without `--personas`, the personas from the files are the panel; ids from files can also be mixed into `--personas`.
-`run` options: `--personas novice,skimmer,...`, `--persona-file <file>`, `--runs <n>` per persona, `--out .usertwin/sessions`, `--max-steps 25`, `--max-sessions 30`, `--max-tokens <n>`, `--concurrency <n>`, `--dry-run`, `--model`, `--base-url`, `--browser chromium|firefox|webkit`, `--headed`, `--json`.
+`run` options: `--personas novice,skimmer,...`, `--persona-file <file>`, `--runs <n>` per persona, `--out .usertwin/sessions`, `--max-steps 25`, `--max-sessions 30`, `--max-tokens <n>`, `--concurrency <n>`, `--storage-state <file>`, `--dry-run`, `--model`, `--base-url`, `--browser chromium|firefox|webkit`, `--headed`, `--json`.
 `report` options: `--sessions`, `--out .usertwin/report.html`, `--json`.
 `findings` options: `--sessions`, `--out .usertwin/findings.json`, `--json`.
 `diff` options: `--tolerance 0` (completion-rate drop allowed, 0 to 1), `--json`.
-`replay` options: `--sessions`, `--url <base-url>` (replay against another deployment), `--out .usertwin/replays`, `--headed`, `--json`.
+`replay` options: `--storage-state <file>`, `--sessions`, `--url <base-url>` (replay against another deployment), `--out .usertwin/replays`, `--headed`, `--json`.
 
 Environment: `USERTWIN_BASE_URL`, `USERTWIN_MODEL`, `USERTWIN_API_KEY`, `USERTWIN_MAX_STEPS`, `USERTWIN_MAX_SESSIONS`, `USERTWIN_BROWSER` (`chromium`, `firefox` or `webkit`; the `--browser` flag wins), `USERTWIN_BROWSER_PATH` (use a system browser; `USERTWIN_CHROMIUM_PATH` still works for Chromium), and `USERTWIN_PRICE_INPUT` / `USERTWIN_PRICE_OUTPUT` (cost per million tokens, used for the cost estimate; leave unset for a local model).
 
 **Journeys.** Repeat `--task` to chain tasks: `usertwin run https://app.example.com --task "sign up" --task "invite a teammate"`. Each persona does the tasks in order in one browser, so cookies, storage and the current page carry over, and the model is told what it already finished. Every task is still its own recorded session (with a `journey` id, position and length), so reports, findings and signals work per task. A journey stops at the first task that is not completed; the tasks after it are reported as not run and the exit code is `1`. `--max-sessions` counts journeys, and the cost estimate multiplies by the number of tasks. A later task of a journey cannot be replayed on its own, because it starts from state its earlier tasks created; replay the first task. In the Action, put one task per line in `task`.
+
+**Signed-in flows.** Log in once with Playwright (`await context.storageState({ path: 'auth.json' })`), then pass `--storage-state auth.json` to `run`, `compare` or `replay`: every session starts with those cookies and local storage. Keep the file out of git; it grants access like a password. Session storage and in-memory tokens are not part of a storage state, so apps that keep the login only there need a different approach.
 
 **Budgets and cost.** Before a run, usertwin prints a worst-case estimate (sessions x steps x tokens per step) and a cost when prices are set. `--max-tokens` stops starting new sessions once estimated usage reaches the limit. Token counts are estimates (about 4 characters per token plus a fixed cost per screenshot), good for budgeting, not for billing.
 
@@ -100,7 +102,7 @@ Run personas against a preview deployment on every pull request, diff against a 
     api-key: ${{ secrets.USERTWIN_API_KEY }}
 ```
 
-Outputs: `regression`, `new-high`, `findings-file`. Inputs: `url`, `task`, `personas`, `runs`, `max-steps`, `concurrency`, `browser`, `baseline`, `fail-on-new-high`, `model`, `base-url`, `api-key`, `github-token`, `out`.
+Outputs: `regression`, `new-high`, `findings-file`. Inputs: `url`, `task`, `personas`, `runs`, `max-steps`, `concurrency`, `browser`, `storage-state`, `baseline`, `fail-on-new-high`, `model`, `base-url`, `api-key`, `github-token`, `out`.
 
 ## How it works
 

@@ -7,6 +7,7 @@ import {
   launchBrowser,
   type BrowserName,
   loadTrajectory,
+  loadStorageState,
   openPersonaSession,
   replaySession,
   type ReplayResult,
@@ -54,10 +55,11 @@ export async function replayRecorded(args: ReplayArgs, deps: ReplayDeps = {}): P
   const replayId = `${source.id}-replay`;
   progress(`replaying ${source.id} (${persona.id}, ${String(source.steps.length)} steps) without a model`);
 
+  const storageState = args.storageState === undefined ? undefined : loadStorageState(args.storageState);
   const browser = await (deps.launch ?? launchBrowser)({ headless: !args.headed, ...(args.browser ? { browser: args.browser } : {}) });
   let result: ReplayResult;
   try {
-    const env = await openPersonaSession(browser, persona);
+    const env = await openPersonaSession(browser, persona, { storageState });
     try {
       const recorder = await SessionRecorder.start(outDir, { task: source.task, startUrl: source.startUrl, persona: persona.id, id: replayId });
       result = await replaySession({ page: env.page, persona, source, recorder, ...(args.baseUrl ? { baseUrl: args.baseUrl } : {}) });

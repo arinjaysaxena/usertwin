@@ -63,3 +63,4 @@ Rules for v1:
 - [x] Compare two URLs side by side (`usertwin compare <urlA> <urlB>`: same personas and tasks on both designs, completion, steps, friction signals and findings side by side)
 - [x] Export findings as GitHub issues with screenshots (screenshots embed via `--screenshot-base-url`; the GitHub API has no image upload)
 - [x] Performance: parallel sessions with browser contexts (`--concurrency`, action input `concurrency`)
+- [x] Signed-in sessions: `--storage-state` (cookies and local storage) on run, compare, replay and the Action

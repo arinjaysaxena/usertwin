@@ -14,6 +14,8 @@ export interface ActionInputs {
   concurrency: number;
   /** Engine the synthetic users drive; undefined means Chromium (or USERTWIN_BROWSER). */
   browser: BrowserName | undefined;
+  /** Playwright storage-state file (cookies, local storage) to start the sessions signed in. */
+  storageState: string | undefined;
   /** Where the sessions and findings of this run are written. */
   out: string;
   model: string | undefined;
@@ -71,6 +73,7 @@ export function readInputs(env: Env): ActionInputs {
     maxSteps: intInput(env, 'max-steps', 25),
     concurrency: intInput(env, 'concurrency', 1),
     browser: input(env, 'browser') === '' ? undefined : parseBrowserName(input(env, 'browser')),
+    storageState: input(env, 'storage-state') || undefined,
     out: input(env, 'out') || '.usertwin',
     model: input(env, 'model') || undefined,
     baseUrl: input(env, 'base-url') || undefined,

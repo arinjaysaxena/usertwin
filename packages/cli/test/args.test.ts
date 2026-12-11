@@ -43,6 +43,12 @@ describe('parseCli', () => {
     expect(parsed.args).toMatchObject({ runs: 1, out: '.usertwin/sessions', headed: false, browser: undefined, concurrency: 1, json: false, overrides: {} });
   });
 
+  it('takes --storage-state for run and compare', () => {
+    expect(run('https://x.dev', '--task', 't', '--storage-state', 'auth.json')).toMatchObject({ args: { storageState: 'auth.json' } });
+    expect(run('https://x.dev', '--task', 't')).toMatchObject({ args: { storageState: undefined } });
+    expect(parseCli(['compare', 'https://a.dev', 'https://b.dev', '--task', 't', '--storage-state', 'auth.json'])).toMatchObject({ args: { storageState: 'auth.json' } });
+  });
+
   it('rejects a --concurrency that is not a positive integer', () => {
     expect(() => run('https://x.dev', '--task', 't', '--concurrency', '0')).toThrow(/--concurrency/);
     expect(() => run('https://x.dev', '--task', 't', '--concurrency', 'many')).toThrow(/--concurrency/);
@@ -78,12 +84,15 @@ describe('parseCli', () => {
     it('parses a session with defaults', () => {
       expect(parseCli(['replay', 'novice-1a2b3c'])).toEqual({
         command: 'replay',
-        args: { session: 'novice-1a2b3c', sessions: '.usertwin/sessions', out: '.usertwin/replays', baseUrl: undefined, headed: false, browser: undefined, json: false },
+        args: { session: 'novice-1a2b3c', sessions: '.usertwin/sessions', out: '.usertwin/replays', baseUrl: undefined, headed: false, browser: undefined, storageState: undefined, json: false },
       });
     });
     it('parses every option', () => {
       const parsed = parseCli(['replay', 'a.json', '--sessions', 's', '--url', 'https://pr-1.dev', '--out', 'o', '--headed', '--json']);
       expect(parsed).toMatchObject({ command: 'replay', args: { session: 'a.json', sessions: 's', baseUrl: 'https://pr-1.dev', out: 'o', headed: true, json: true } });
+    });
+    it('takes --storage-state', () => {
+      expect(parseCli(['replay', 'a.json', '--storage-state', 'auth.json'])).toMatchObject({ args: { storageState: 'auth.json' } });
     });
     it('rejects a missing session, extra sessions and a bad url', () => {
       expect(() => parseCli(['replay'])).toThrow(ConfigError);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { getPersona } from '@usertwin/core';
-import { formatSummary, planSessions, type RunSummary } from '../src/index.js';
+import { ConfigError, getPersona } from '@usertwin/core';
+import { formatSummary, planSessions, runSessions, type RunArgs, type RunSummary } from '../src/index.js';
 
 const personas = [getPersona('novice'), getPersona('skimmer')];
 
@@ -54,5 +54,30 @@ describe('formatSummary', () => {
   it('omits the agent-error clause when there were none', () => {
     const ok = { ...summary, sessions: summary.sessions.slice(0, 2) };
     expect(formatSummary(ok)[0]).toBe('2 sessions · 1 completed · 1 gave up · median 6 steps');
+  });
+});
+
+describe('runSessions with --storage-state', () => {
+  it('fails with a ConfigError before launching a browser when the file is unreadable', async () => {
+    const args: RunArgs = {
+      url: 'http://x.test',
+      tasks: ['t'],
+      personas: [getPersona('novice')],
+      runs: 1,
+      out: '.usertwin-test-unused',
+      headed: false,
+      browser: undefined,
+      json: false,
+      concurrency: 1,
+      maxTokens: undefined,
+      storageState: '/nonexistent/auth-state.json',
+      dryRun: false,
+      overrides: {},
+    };
+    const launch = (): never => {
+      throw new Error('the browser must not be launched');
+    };
+    await expect(runSessions(args, {}, { launch })).rejects.toThrow(ConfigError);
+    await expect(runSessions(args, {}, { launch })).rejects.toThrow(/auth-state\.json/);
   });
 });

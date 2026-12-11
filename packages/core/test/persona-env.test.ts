@@ -1,7 +1,11 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  ConfigError,
   LOW_VISION_FILTER,
   NETWORK_PROFILES,
   applyNetworkProfile,
@@ -12,6 +16,7 @@ import {
   contextOptionsFor,
   getPersona,
   launchChromium,
+  loadStorageState,
   observe,
   openPersonaSession,
   serveStatic,
@@ -219,5 +224,78 @@ describe('persona browser environment', () => {
     ).rejects.toThrow('boom');
     expect(await page.locator('#__usertwin_vision__').count()).toBe(0);
     await context.close();
+  });
+});
+
+describe('loadStorageState', () => {
+  const write = (content: string): { dir: string; file: string } => {
+    const dir = mkdtempSync(join(tmpdir(), 'usertwin-state-'));
+    const file = join(dir, 'state.json');
+    writeFileSync(file, content);
+    return { dir, file };
+  };
+
+  it('reads a storage-state file', () => {
+    const { dir, file } = write(JSON.stringify({ cookies: [{ name: 'sid', value: '1', domain: 'localhost', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' }], origins: [] }));
+    try {
+      expect(loadStorageState(file).cookies).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it('explains a missing, malformed, mis-shaped or empty file', () => {
+    const [malformed, array, notArrays, empty] = [write('{ nope'), write('[]'), write('{"cookies":"x"}'), write('{"cookies":[],"origins":[]}')] as const;
+    const bad = [malformed, array, notArrays, empty];
+    try {
+      expect(() => loadStorageState(join(malformed.dir, 'absent.json'))).toThrow(/cannot be read/);
+      expect(() => loadStorageState(malformed.file)).toThrow(/not valid JSON/);
+      expect(() => loadStorageState(array.file)).toThrow(/JSON object/);
+      expect(() => loadStorageState(notArrays.file)).toThrow(/arrays/);
+      expect(() => loadStorageState(empty.file)).toThrow(ConfigError);
+      expect(() => loadStorageState(empty.file)).toThrow(/no cookies/);
+    } finally {
+      for (const { dir } of bad) rmSync(dir, { recursive: true });
+    }
+  });
+});
+
+describe('openPersonaSession with a storage state', () => {
+  let server: StaticServer;
+  let browser: Browser;
+  beforeAll(async () => {
+    server = await serveStatic(APPS);
+    browser = await launchChromium();
+  });
+  afterAll(async () => {
+    await browser.close();
+    await server.close();
+  });
+
+  it('starts signed in: the cookie is sent and local storage is restored', async () => {
+    const { origin, hostname } = new URL(server.url);
+    const session = await openPersonaSession(browser, getPersona('novice'), {
+      storageState: {
+        cookies: [{ name: 'sid', value: 'abc', domain: hostname, path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' }],
+        origins: [{ origin, localStorage: [{ name: 'token', value: 't-1' }] }],
+      },
+    });
+    try {
+      await session.page.goto(`${server.url}/below-fold/`);
+      const seen = await session.page.evaluate(() => ({ cookie: document.cookie, token: localStorage.getItem('token') }));
+      expect(seen).toEqual({ cookie: 'sid=abc', token: 't-1' });
+    } finally {
+      await session.close();
+    }
+  });
+
+  it('starts signed out without one', async () => {
+    const session = await openPersonaSession(browser, getPersona('novice'));
+    try {
+      await session.page.goto(`${server.url}/below-fold/`);
+      expect(await session.page.evaluate(() => document.cookie)).toBe('');
+    } finally {
+      await session.close();
+    }
   });
 });

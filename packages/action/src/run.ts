@@ -55,6 +55,7 @@ export async function runAction(inputs: ActionInputs, env: Env, deps: ActionDeps
       json: false,
       concurrency: inputs.concurrency,
       maxTokens: undefined,
+      storageState: inputs.storageState,
       dryRun: false,
       overrides: {
         maxSteps: String(inputs.maxSteps),

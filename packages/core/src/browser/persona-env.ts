@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { ConfigError } from '../errors.js';
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
 import type { Persona } from '../personas.js';
 import type { BrowserName } from './launch.js';
@@ -86,6 +88,40 @@ export async function applyRouteThrottle(context: BrowserContext, profile: Netwo
   });
 }
 
+/** Cookies and local storage to start every session with, in Playwright's storage-state format. */
+export type StorageState = Exclude<NonNullable<BrowserContextOptions['storageState']>, string>;
+
+/**
+ * Read a Playwright storage-state file (for example one saved with `context.storageState({ path })`
+ * after logging in) so sessions can test pages behind a login. Throws a ConfigError naming the
+ * file when it is missing, is not JSON or does not have the cookies/origins shape.
+ */
+export function loadStorageState(path: string): StorageState {
+  let data: unknown;
+  try {
+    data = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (e) {
+    const reason = e instanceof SyntaxError ? 'is not valid JSON' : `cannot be read (${e instanceof Error ? e.message : String(e)})`;
+    throw new ConfigError(`Storage state file ${path} ${reason}`);
+  }
+  const shape = data as { cookies?: unknown; origins?: unknown } | null;
+  if (typeof shape !== 'object' || shape === null || Array.isArray(shape)) {
+    throw new ConfigError(`Storage state file ${path} must be a JSON object with "cookies" and "origins" arrays`);
+  }
+  const cookies = shape.cookies ?? [];
+  const origins = shape.origins ?? [];
+  if (!Array.isArray(cookies) || !Array.isArray(origins)) {
+    throw new ConfigError(`Storage state file ${path} must have "cookies" and "origins" as arrays`);
+  }
+  if (cookies.length === 0 && origins.length === 0) throw new ConfigError(`Storage state file ${path} holds no cookies and no local storage`);
+  return data as StorageState;
+}
+
+export interface PersonaSessionOptions {
+  /** Start the browser context signed in: see {@link loadStorageState}. */
+  storageState?: StorageState | undefined;
+}
+
 export interface PersonaSession {
   context: BrowserContext;
   page: Page;
@@ -94,9 +130,11 @@ export interface PersonaSession {
 }
 
 /** Open a page that looks and behaves like the persona's device and connection. */
-export async function openPersonaSession(browser: Browser, persona: Persona): Promise<PersonaSession> {
+export async function openPersonaSession(browser: Browser, persona: Persona, options: PersonaSessionOptions = {}): Promise<PersonaSession> {
   const engine = browser.browserType().name() as BrowserName;
-  const context = await browser.newContext(contextOptionsFor(persona, engine));
+  const contextOptions = contextOptionsFor(persona, engine);
+  if (options.storageState) contextOptions.storageState = options.storageState;
+  const context = await browser.newContext(contextOptions);
   try {
     const page = await context.newPage();
     if (persona.network !== 'none') {

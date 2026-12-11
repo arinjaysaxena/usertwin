@@ -6,7 +6,7 @@ export const USAGE = `usertwin - send synthetic users through your web app and m
 Usage:
   usertwin personas
   usertwin replay <session-id|session.json> [--sessions .usertwin/sessions] [--url <base-url>]
-                     [--out .usertwin/replays] [--browser chromium|firefox|webkit] [--headed] [--json]
+                     [--out .usertwin/replays] [--browser chromium|firefox|webkit] [--storage-state <file>] [--headed] [--json]
   usertwin persona new "<description>" [--id <id>] [--out persona.json] [--model <name>]
                      [--base-url <url>] [--json]
   usertwin persona check <persona.json>... [--json]
@@ -18,13 +18,16 @@ Usage:
   usertwin compare <urlA> <urlB> --task "<text>" [--task ...] [same options as run; --out defaults to .usertwin/compare]
   usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
                      [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
-                     [--max-tokens <n>] [--concurrency <n>] [--dry-run]
+                     [--max-tokens <n>] [--concurrency <n>] [--storage-state <file>] [--dry-run]
                      [--model <name>] [--base-url <url>] [--browser chromium|firefox|webkit] [--headed] [--json]
 
 'compare' runs the same personas and tasks on two designs, one after the other, and sets completion, steps,
 friction signals and findings side by side (A = first URL). Sessions and findings of each design are kept under
 --out/a and --out/b, with the comparison in --out/compare.json. --max-tokens and --max-sessions apply to each
 design separately.
+
+--storage-state starts every session signed in: a Playwright storage-state JSON file (cookies and local storage),
+for example saved with context.storageState({ path }) after logging in. Treat it like a password; keep it out of git.
 
 --concurrency runs that many sessions at once, each in its own browser context (default 1).
 
@@ -59,6 +62,8 @@ export interface RunArgs {
   concurrency: number;
   /** Stop starting sessions once the estimated token use reaches this many tokens. */
   maxTokens: number | undefined;
+  /** Path of a Playwright storage-state file (cookies, local storage) every session starts with. */
+  storageState: string | undefined;
   /** Print the plan and cost estimate, then exit without launching a browser. */
   dryRun: boolean;
   overrides: { maxSteps?: string; maxSessions?: string; model?: string; baseUrl?: string };
@@ -79,6 +84,8 @@ export interface ReplayArgs {
   baseUrl: string | undefined;
   headed: boolean;
   browser: BrowserName | undefined;
+  /** Path of a Playwright storage-state file to start the replay signed in. */
+  storageState: string | undefined;
   json: boolean;
 }
 
@@ -157,6 +164,7 @@ function parseReplay(rest: readonly string[]): Parsed {
         out: { type: 'string', default: '.usertwin/replays' },
         headed: { type: 'boolean', default: false },
         browser: { type: 'string' },
+        'storage-state': { type: 'string' },
         json: { type: 'boolean', default: false },
       },
     });
@@ -177,6 +185,7 @@ function parseReplay(rest: readonly string[]): Parsed {
       baseUrl: url,
       headed: parsed.values.headed,
       browser: parsed.values.browser === undefined ? undefined : parseBrowserName(parsed.values.browser),
+      storageState: parsed.values['storage-state'],
       json: parsed.values.json,
     },
   };
@@ -326,6 +335,7 @@ function parseRunLike(rest: readonly string[], count: 1 | 2, defaultOut: string)
         headed: { type: 'boolean', default: false },
         browser: { type: 'string' },
         'max-tokens': { type: 'string' },
+        'storage-state': { type: 'string' },
         concurrency: { type: 'string', default: '1' },
         'dry-run': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
@@ -366,6 +376,7 @@ function parseRunLike(rest: readonly string[], count: 1 | 2, defaultOut: string)
       json: values.json,
       concurrency: positiveInt('--concurrency', values.concurrency),
       maxTokens: values['max-tokens'] === undefined ? undefined : positiveInt('--max-tokens', values['max-tokens']),
+      storageState: values['storage-state'],
       dryRun: values['dry-run'],
       overrides,
     },
