@@ -48,6 +48,7 @@ Preview the plan and estimate without launching a browser or calling a model: ad
 | `usertwin persona new "<description>"` | Author a persona from a short description with your model; validated before it is written |
 | `usertwin persona check <file>...` | Validate persona JSON files |
 | `usertwin run <url> --task "<text>" [--task ...]` | Run personas against a URL and record sessions; several tasks form a journey |
+| `usertwin compare <urlA> <urlB> --task "<text>"` | Run the same personas and tasks on two designs and set completion, steps, friction signals and findings side by side (A/B); output in `.usertwin/compare/` |
 | `usertwin report` | Rebuild the HTML report from recorded sessions |
 | `usertwin findings` | Group friction across sessions into a findings file |
 | `usertwin diff <baseline.json> <current.json>` | Compare two findings files |

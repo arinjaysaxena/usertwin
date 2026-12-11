@@ -59,7 +59,7 @@ Rules for v1:
 ## Roadmap (after v1, keep working down this list)
 - [x] Persona authoring from a short description, with validation
 - [x] Multi-task journeys (task chains with state carried across)
-- [ ] Firefox and WebKit support (implemented: `--browser`, `USERTWIN_BROWSER`, action `browser` input, request-routing network throttle; Firefox/WebKit are verified only by the CI `engines` job, so tick this once that job is green)
-- [ ] Compare two URLs side by side (A/B design comparison)
+- [x] Firefox and WebKit support (implemented: `--browser`, `USERTWIN_BROWSER`, action `browser` input, request-routing network throttle; Firefox/WebKit are verified only by the CI `engines` job, so tick this once that job is green)
+- [x] Compare two URLs side by side (`usertwin compare <urlA> <urlB>`: same personas and tasks on both designs, completion, steps, friction signals and findings side by side)
 - [x] Export findings as GitHub issues with screenshots (screenshots embed via `--screenshot-base-url`; the GitHub API has no image upload)
 - [x] Performance: parallel sessions with browser contexts (`--concurrency`, action input `concurrency`)

@@ -15,6 +15,7 @@ import {
 } from '@usertwin/core';
 import { USAGE, parseCli } from './args.js';
 import { FindingsReportError, compareFindings, formatDiff, formatFindings, writeFindings } from './findings.js';
+import { compareDesigns, formatCompare } from './compare.js';
 import { formatIssues, exportIssues, type IssuesDeps } from './issues.js';
 import { formatReport, writeReport } from './report.js';
 import { formatReplay, replayRecorded } from './replay.js';
@@ -115,6 +116,20 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
       const summary = await compareFindings(parsed.args);
       if (parsed.args.json) out(JSON.stringify(summary, null, 2));
       else for (const line of formatDiff(summary)) out(line);
+      return summary.exitCode;
+    }
+    if (parsed.command === 'compare') {
+      const { args } = parsed;
+      const summary = await compareDesigns(args, io.env ?? process.env, {
+        ...io.deps,
+        onProgress:
+          io.deps?.onProgress ??
+          ((line) => {
+            (args.json ? err : out)(line);
+          }),
+      });
+      if (args.json) out(JSON.stringify({ ...summary, a: { ...summary.a, run: undefined }, b: { ...summary.b, run: undefined } }, null, 2));
+      else for (const line of formatCompare(summary)) out(line);
       return summary.exitCode;
     }
     const { args } = parsed;

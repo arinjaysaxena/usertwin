@@ -80,6 +80,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 - Every session is saved as a **trajectory** (`.usertwin/sessions/<id>.json` plus screenshots): observations, actions and effects.
 - `usertwin replay <session>` re-executes the recorded actions **without a model**, by fingerprint, so a UX flow becomes a deterministic regression test.
 - `usertwin diff baseline.json current.json` compares two runs' findings: new findings, resolved findings, and worse completion rates.
+- `usertwin compare <urlA> <urlB> --task "..."` runs the same personas and tasks on two designs (A, then B) and compares them: completion rate, median steps, friction signals and findings paired by element fingerprint (which ignores the host), with a leader chosen by completion rate first and severity-weighted findings second. Each design keeps its own sessions, findings file and report under the output directory.
 - The **GitHub Action** runs the configured personas against a preview URL, diffs the results against the baseline stored in the repo, and posts a sticky PR comment. It can fail the check when a new HIGH finding appears.
 
 ### Model access

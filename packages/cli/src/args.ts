@@ -15,10 +15,16 @@ Usage:
   usertwin issues --repo <owner/name> [--sessions .usertwin/sessions] [--min-severity MEDIUM] [--label usertwin]
                      [--screenshot-base-url <url>] [--dry-run] [--json]
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
+  usertwin compare <urlA> <urlB> --task "<text>" [--task ...] [same options as run; --out defaults to .usertwin/compare]
   usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
                      [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
                      [--max-tokens <n>] [--concurrency <n>] [--dry-run]
                      [--model <name>] [--base-url <url>] [--browser chromium|firefox|webkit] [--headed] [--json]
+
+'compare' runs the same personas and tasks on two designs, one after the other, and sets completion, steps,
+friction signals and findings side by side (A = first URL). Sessions and findings of each design are kept under
+--out/a and --out/b, with the comparison in --out/compare.json. --max-tokens and --max-sessions apply to each
+design separately.
 
 --concurrency runs that many sessions at once, each in its own browser context (default 1).
 
@@ -56,6 +62,12 @@ export interface RunArgs {
   /** Print the plan and cost estimate, then exit without launching a browser. */
   dryRun: boolean;
   overrides: { maxSteps?: string; maxSessions?: string; model?: string; baseUrl?: string };
+}
+
+export interface CompareArgs extends Omit<RunArgs, 'url'> {
+  /** The two start URLs: the first is design A, the second design B. */
+  urlA: string;
+  urlB: string;
 }
 
 export interface ReplayArgs {
@@ -118,6 +130,7 @@ export type Parsed =
   | { command: 'help' }
   | { command: 'personas' }
   | { command: 'run'; args: RunArgs }
+  | { command: 'compare'; args: CompareArgs }
   | { command: 'persona-new'; args: PersonaNewArgs }
   | { command: 'persona-check'; args: PersonaCheckArgs }
   | { command: 'replay'; args: ReplayArgs }
@@ -279,8 +292,21 @@ export function parseCli(argv: readonly string[]): Parsed {
   if (command === 'findings') return parseFindings(rest);
   if (command === 'diff') return parseDiff(rest);
   if (command === 'issues') return parseIssues(rest);
+  if (command === 'compare') return parseCompare(rest);
   if (command !== 'run') throw new ConfigError(`Unknown command "${command}". Run: usertwin help`);
 
+  const { urls, args } = parseRunLike(rest, 1, '.usertwin/sessions');
+  return { command: 'run', args: { url: urls[0] ?? '', ...args } };
+}
+
+function parseCompare(rest: readonly string[]): Parsed {
+  const { urls, args } = parseRunLike(rest, 2, '.usertwin/compare');
+  const [urlA, urlB] = urls;
+  return { command: 'compare', args: { urlA: urlA ?? '', urlB: urlB ?? '', ...args } };
+}
+
+/** The options `run` and `compare` share. `urls` are the start URLs, `count` of them. */
+function parseRunLike(rest: readonly string[], count: 1 | 2, defaultOut: string): { urls: string[]; args: Omit<RunArgs, 'url'> } {
   let parsed;
   try {
     parsed = parseArgs({
@@ -292,7 +318,7 @@ export function parseCli(argv: readonly string[]): Parsed {
         persona: { type: 'string' },
         'persona-file': { type: 'string', multiple: true },
         runs: { type: 'string', default: '1' },
-        out: { type: 'string', default: '.usertwin/sessions' },
+        out: { type: 'string', default: defaultOut },
         'max-steps': { type: 'string' },
         'max-sessions': { type: 'string' },
         model: { type: 'string' },
@@ -309,8 +335,11 @@ export function parseCli(argv: readonly string[]): Parsed {
     throw new ConfigError(e instanceof Error ? e.message : String(e));
   }
   const { values, positionals } = parsed;
-  const [url] = positionals;
-  if (!url || !/^https?:\/\//.test(url)) throw new ConfigError('A start URL (http:// or https://) is required.');
+  if (positionals.length !== count) {
+    throw new ConfigError(count === 1 ? 'A start URL (http:// or https://) is required.' : 'compare needs exactly two start URLs: usertwin compare <urlA> <urlB> --task "...".');
+  }
+  const urls = positionals;
+  if (urls.some((u) => !/^https?:\/\//.test(u))) throw new ConfigError(count === 1 ? 'A start URL (http:// or https://) is required.' : 'Both start URLs must be http:// or https:// addresses.');
   const tasks = (values.task ?? []).map((t) => t.trim());
   if (tasks.length === 0 || tasks.some((t) => t === '')) {
     throw new ConfigError('--task is required and must not be empty, e.g. --task "sign up for a free account".');
@@ -326,9 +355,8 @@ export function parseCli(argv: readonly string[]): Parsed {
   const explicit = values.persona !== undefined || rest.some((a) => a === '--personas' || a.startsWith('--personas='));
   const personas = custom.length > 0 && !explicit ? custom : parsePersonaList(chosen, custom);
   return {
-    command: 'run',
+    urls,
     args: {
-      url,
       tasks,
       personas,
       runs: positiveInt('--runs', values.runs),

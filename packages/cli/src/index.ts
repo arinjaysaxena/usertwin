@@ -6,3 +6,4 @@ export * from './findings.js';
 export * from './budget.js';
 export * from './report.js';
 export * from './issues.js';
+export * from './compare.js';
