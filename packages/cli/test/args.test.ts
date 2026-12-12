@@ -103,9 +103,11 @@ describe('parseCli', () => {
 
   describe('findings and diff', () => {
     it('parses findings with defaults and options', () => {
-      expect(parseCli(['findings'])).toEqual({ command: 'findings', args: { sessions: '.usertwin/sessions', out: '.usertwin/findings.json', json: false } });
+      expect(parseCli(['findings'])).toEqual({ command: 'findings', args: { sessions: '.usertwin/sessions', out: '.usertwin/findings.json', failOn: null, json: false } });
       expect(parseCli(['findings', '--sessions', 's', '--out', 'o.json', '--json'])).toMatchObject({ args: { sessions: 's', out: 'o.json', json: true } });
       expect(() => parseCli(['findings', 'dir'])).toThrow(ConfigError);
+      expect(parseCli(['findings', '--fail-on', 'high'])).toMatchObject({ args: { failOn: 'HIGH' } });
+      expect(() => parseCli(['findings', '--fail-on', 'critical'])).toThrow(/--fail-on must be HIGH, MEDIUM or LOW/);
     });
     it('parses diff with a tolerance and validates it', () => {
       expect(parseCli(['diff', 'a.json', 'b.json'])).toEqual({ command: 'diff', args: { baseline: 'a.json', current: 'b.json', tolerance: 0, json: false } });

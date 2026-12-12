@@ -46,6 +46,10 @@ export interface FindingsSummary {
   sessions: number;
   completed: number;
   findings: { HIGH: number; MEDIUM: number; LOW: number };
+  /** The `--fail-on` threshold, or null when the command only exports. */
+  failOn: 'HIGH' | 'MEDIUM' | 'LOW' | null;
+  /** Process exit code: 1 when a finding at or above `failOn` exists. */
+  exitCode: 0 | 1;
 }
 
 /** Build the findings of the recorded sessions and write them to a file `usertwin diff` can compare. */
@@ -56,15 +60,19 @@ export async function writeFindings(args: FindingsArgs): Promise<FindingsSummary
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, `${JSON.stringify(report, null, 2)}\n`);
   const count = (severity: 'HIGH' | 'MEDIUM' | 'LOW'): number => report.findings.filter((f) => f.severity === severity).length;
-  return { file, sessions: report.sessions.total, completed: report.sessions.completed, findings: { HIGH: count('HIGH'), MEDIUM: count('MEDIUM'), LOW: count('LOW') } };
+  const findings = { HIGH: count('HIGH'), MEDIUM: count('MEDIUM'), LOW: count('LOW') };
+  const failing = args.failOn === null ? 0 : args.failOn === 'HIGH' ? findings.HIGH : args.failOn === 'MEDIUM' ? findings.HIGH + findings.MEDIUM : findings.HIGH + findings.MEDIUM + findings.LOW;
+  return { file, sessions: report.sessions.total, completed: report.sessions.completed, findings, failOn: args.failOn, exitCode: failing > 0 ? 1 : 0 };
 }
 
 export function formatFindings(summary: FindingsSummary): string[] {
   const { HIGH, MEDIUM, LOW } = summary.findings;
-  return [
+  const lines = [
     `${String(summary.sessions)} sessions · ${String(summary.completed)} completed · ${String(HIGH)} HIGH, ${String(MEDIUM)} MEDIUM, ${String(LOW)} LOW findings`,
     `Findings: ${summary.file}`,
   ];
+  if (summary.failOn !== null && summary.exitCode === 1) lines.push(`Failing: found at least one ${summary.failOn} or higher finding (--fail-on ${summary.failOn})`);
+  return lines;
 }
 
 export interface DiffSummary extends FindingsDiff {

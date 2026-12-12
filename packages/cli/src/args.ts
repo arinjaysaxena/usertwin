@@ -11,7 +11,8 @@ Usage:
                      [--base-url <url>] [--json]
   usertwin persona check <persona.json>... [--json]
   usertwin report [--sessions .usertwin/sessions] [--out .usertwin/report.html] [--json]
-  usertwin findings [--sessions .usertwin/sessions] [--out .usertwin/findings.json] [--json]
+  usertwin findings [--sessions .usertwin/sessions] [--out .usertwin/findings.json] [--fail-on HIGH|MEDIUM|LOW]
+                     [--json]
   usertwin issues --repo <owner/name> [--sessions .usertwin/sessions] [--min-severity MEDIUM] [--label usertwin]
                      [--screenshot-base-url <url>] [--dry-run] [--json]
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
@@ -112,6 +113,8 @@ export interface ReportArgs {
 export interface FindingsArgs {
   sessions: string;
   out: string;
+  /** Exit 1 when a finding of at least this severity exists. */
+  failOn: 'HIGH' | 'MEDIUM' | 'LOW' | null;
   json: boolean;
 }
 
@@ -204,10 +207,17 @@ function parseFindings(rest: readonly string[]): Parsed {
   const { values, positionals } = strictParse(rest, {
     sessions: { type: 'string', default: '.usertwin/sessions' },
     out: { type: 'string', default: '.usertwin/findings.json' },
+    'fail-on': { type: 'string' },
     json: { type: 'boolean', default: false },
   });
   if (positionals.length > 0) throw new ConfigError('findings takes no positional arguments; use --sessions <dir>.');
-  return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), json: values.json === true } };
+  let failOn: FindingsArgs['failOn'] = null;
+  if (values['fail-on'] !== undefined) {
+    const severity = String(values['fail-on']).toUpperCase();
+    if (severity !== 'HIGH' && severity !== 'MEDIUM' && severity !== 'LOW') throw new ConfigError(`--fail-on must be HIGH, MEDIUM or LOW, got "${String(values['fail-on'])}"`);
+    failOn = severity;
+  }
+  return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), failOn, json: values.json === true } };
 }
 
 function parseIssues(rest: readonly string[]): Parsed {

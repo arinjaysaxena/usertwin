@@ -411,6 +411,19 @@ describe('usertwin CLI', () => {
       c = capture();
       expect(await main(['diff', currentFile, baselineFile, '--json'], c.io)).toBe(0);
       expect(JSON.parse(c.out.join('\n')) as { regression: boolean; exitCode: number }).toMatchObject({ regression: false, exitCode: 0 });
+
+      // --fail-on gates a single run without a baseline: findings still get written either way
+      c = capture();
+      expect(await main(['findings', '--sessions', clean, '--out', baselineFile, '--fail-on', 'LOW'], c.io)).toBe(0);
+      expect(c.out.join('\n')).not.toContain('Failing');
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', currentFile, '--fail-on', 'low'], c.io)).toBe(1);
+      expect(c.out.join('\n')).toContain('Failing: found at least one LOW or higher finding (--fail-on LOW)');
+      const written = JSON.parse(await readFile(currentFile, 'utf8')) as { findings: unknown[] };
+      expect(written.findings.length).toBeGreaterThan(0);
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', currentFile, '--fail-on', 'LOW', '--json'], c.io)).toBe(1);
+      expect(JSON.parse(c.out.join('\n')) as { failOn: string; exitCode: number }).toMatchObject({ failOn: 'LOW', exitCode: 1 });
     });
 
     it('exits 2 for a file that is not valid JSON or does not exist', async () => {

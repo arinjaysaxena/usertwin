@@ -104,7 +104,7 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
       const summary = await writeFindings(parsed.args);
       if (parsed.args.json) out(JSON.stringify(summary, null, 2));
       else for (const line of formatFindings(summary)) out(line);
-      return 0;
+      return summary.exitCode;
     }
     if (parsed.command === 'issues') {
       const summary = await exportIssues(parsed.args, io.env ?? process.env, io.deps?.fetch ? { fetch: io.deps.fetch } : {});
