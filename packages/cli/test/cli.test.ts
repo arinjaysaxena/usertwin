@@ -426,6 +426,23 @@ describe('usertwin CLI', () => {
       expect(JSON.parse(c.out.join('\n')) as { failOn: string; exitCode: number }).toMatchObject({ failOn: 'LOW', exitCode: 1 });
     });
 
+    it('writes a JUnit report next to the findings file', async () => {
+      const broken = join(dir, 'broken-junit');
+      let c = capture();
+      expect(await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--personas', 'novice,skimmer', '--out', broken], { ...c.io, deps: { llm: () => new ScriptedModel([giveUp, giveUp]) } })).toBe(1);
+      const junitFile = join(dir, 'reports', 'usertwin.xml');
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', join(dir, 'junit-findings.json'), '--junit', junitFile], c.io)).toBe(0);
+      expect(c.out.join('\n')).toContain(`JUnit report: ${junitFile}`);
+      const xml = await readFile(junitFile, 'utf8');
+      expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+      expect(xml).toMatch(/<testsuite name="usertwin" tests="[1-9]\d*" failures="[1-9]\d*"/);
+      expect(xml).toContain('<failure type=');
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', join(dir, 'junit-findings.json'), '--junit', junitFile, '--json'], c.io)).toBe(0);
+      expect(JSON.parse(c.out.join('\n')) as { junit: string }).toMatchObject({ junit: junitFile });
+    });
+
     it('leaves accepted findings out of the findings file and the --fail-on gate', async () => {
       const broken = join(dir, 'broken-ignore');
       let c = capture();

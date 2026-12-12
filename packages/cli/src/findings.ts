@@ -12,6 +12,7 @@ import {
 } from '@usertwin/core';
 import type { DiffArgs, FindingsArgs } from './args.js';
 import { applyIgnoreList, loadIgnoreList } from './ignore.js';
+import { findingsToJunit } from './junit.js';
 
 /** A findings file that cannot be read or is not a findings file. */
 export class FindingsReportError extends Error {
@@ -44,6 +45,8 @@ export async function loadFindingsReport(file: string): Promise<FindingsReport> 
 
 export interface FindingsSummary {
   file: string;
+  /** The JUnit XML report, when `--junit` asked for one. */
+  junit: string | null;
   sessions: number;
   completed: number;
   findings: { HIGH: number; MEDIUM: number; LOW: number };
@@ -66,10 +69,16 @@ export async function writeFindings(args: FindingsArgs): Promise<FindingsSummary
   const file = resolve(args.out);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, `${JSON.stringify(report, null, 2)}\n`);
+  let junit: string | null = null;
+  if (args.junit !== undefined) {
+    junit = resolve(args.junit);
+    await mkdir(dirname(junit), { recursive: true });
+    await writeFile(junit, findingsToJunit(report.findings, args.failOn));
+  }
   const count = (severity: 'HIGH' | 'MEDIUM' | 'LOW'): number => report.findings.filter((f) => f.severity === severity).length;
   const findings = { HIGH: count('HIGH'), MEDIUM: count('MEDIUM'), LOW: count('LOW') };
   const failing = args.failOn === null ? 0 : args.failOn === 'HIGH' ? findings.HIGH : args.failOn === 'MEDIUM' ? findings.HIGH + findings.MEDIUM : findings.HIGH + findings.MEDIUM + findings.LOW;
-  return { file, sessions: report.sessions.total, completed: report.sessions.completed, findings, ignored: ignored.length, unmatchedIgnores: unmatched, failOn: args.failOn, exitCode: failing > 0 ? 1 : 0 };
+  return { file, junit, sessions: report.sessions.total, completed: report.sessions.completed, findings, ignored: ignored.length, unmatchedIgnores: unmatched, failOn: args.failOn, exitCode: failing > 0 ? 1 : 0 };
 }
 
 export function formatFindings(summary: FindingsSummary): string[] {
@@ -78,6 +87,7 @@ export function formatFindings(summary: FindingsSummary): string[] {
     `${String(summary.sessions)} sessions · ${String(summary.completed)} completed · ${String(HIGH)} HIGH, ${String(MEDIUM)} MEDIUM, ${String(LOW)} LOW findings`,
     `Findings: ${summary.file}`,
   ];
+  if (summary.junit !== null) lines.push(`JUnit report: ${summary.junit}`);
   if (summary.ignored > 0) lines.push(`Ignored ${String(summary.ignored)} accepted finding(s)`);
   if (summary.unmatchedIgnores.length > 0) lines.push(`Warning: ${String(summary.unmatchedIgnores.length)} ignore entr${summary.unmatchedIgnores.length === 1 ? 'y matches' : 'ies match'} no finding: ${summary.unmatchedIgnores.join(', ')}`);
   if (summary.failOn !== null && summary.exitCode === 1) lines.push(`Failing: found at least one ${summary.failOn} or higher finding (--fail-on ${summary.failOn})`);

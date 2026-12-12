@@ -12,7 +12,7 @@ Usage:
   usertwin persona check <persona.json>... [--json]
   usertwin report [--sessions .usertwin/sessions] [--out .usertwin/report.html] [--json]
   usertwin findings [--sessions .usertwin/sessions] [--out .usertwin/findings.json] [--fail-on HIGH|MEDIUM|LOW]
-                     [--ignore .usertwinignore] [--json]
+                     [--ignore .usertwinignore] [--junit <file>] [--json]
   usertwin issues --repo <owner/name> [--sessions .usertwin/sessions] [--min-severity MEDIUM] [--label usertwin]
                      [--screenshot-base-url <url>] [--ignore .usertwinignore] [--dry-run] [--json]
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
@@ -117,6 +117,8 @@ export interface FindingsArgs {
   failOn: 'HIGH' | 'MEDIUM' | 'LOW' | null;
   /** File of accepted finding ids; undefined means `.usertwinignore` when it exists. */
   ignore: string | undefined;
+  /** Also write the findings as a JUnit XML report to this file. */
+  junit: string | undefined;
   json: boolean;
 }
 
@@ -217,6 +219,7 @@ function parseFindings(rest: readonly string[]): Parsed {
     out: { type: 'string', default: '.usertwin/findings.json' },
     'fail-on': { type: 'string' },
     ignore: { type: 'string' },
+    junit: { type: 'string' },
     json: { type: 'boolean', default: false },
   });
   if (positionals.length > 0) throw new ConfigError('findings takes no positional arguments; use --sessions <dir>.');
@@ -226,7 +229,7 @@ function parseFindings(rest: readonly string[]): Parsed {
     if (severity !== 'HIGH' && severity !== 'MEDIUM' && severity !== 'LOW') throw new ConfigError(`--fail-on must be HIGH, MEDIUM or LOW, got "${String(values['fail-on'])}"`);
     failOn = severity;
   }
-  return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), failOn, ignore: optionalString(values.ignore), json: values.json === true } };
+  return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), failOn, ignore: optionalString(values.ignore), junit: optionalString(values.junit), json: values.json === true } };
 }
 
 function parseIssues(rest: readonly string[]): Parsed {

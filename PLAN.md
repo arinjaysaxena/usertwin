@@ -66,3 +66,4 @@ Rules for v1:
 - [x] Signed-in sessions: `--storage-state` (cookies and local storage) on run, compare, replay and the Action
 - [x] Gate a single run in CI without a baseline: `usertwin findings --fail-on <severity>`
 - [x] Accept known findings: `--ignore` / `.usertwinignore` for `findings` and `issues`, with stale-entry warnings
+- [x] Show findings in CI test-result views: `usertwin findings --junit <file>` writes a JUnit XML report
