@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { ConfigError, buildFindings, loadSessions, type Finding, type Severity } from '@usertwin/core';
 import type { IssuesArgs } from './args.js';
+import { applyIgnoreList, loadIgnoreList } from './ignore.js';
 
 const SEVERITY_RANK: Record<Severity, number> = { HIGH: 3, MEDIUM: 2, LOW: 1 };
 const MAX_EVIDENCE = 6;
@@ -116,6 +117,8 @@ export interface IssuesSummary {
   created: { findingId: string; title: string; severity: Severity; url: string | null }[];
   skippedExisting: string[];
   skippedBelowSeverity: number;
+  /** Findings the ignore list accepts; they are not counted in `findings`. */
+  ignored: number;
 }
 
 export interface IssuesDeps {
@@ -125,7 +128,8 @@ export interface IssuesDeps {
 /** File one GitHub issue per finding at or above `--min-severity`, skipping findings already filed. */
 export async function exportIssues(args: IssuesArgs, env: Record<string, string | undefined>, deps: IssuesDeps = {}): Promise<IssuesSummary> {
   const sessions = await loadSessions(resolve(args.sessions));
-  const findings: Finding[] = buildFindings(sessions);
+  const all: Finding[] = buildFindings(sessions);
+  const { kept: findings, ignored } = applyIgnoreList(all, await loadIgnoreList(args.ignore));
   const eligible = findings.filter((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK[args.minSeverity]);
   const task = [...new Set(sessions.map((s) => s.task))].join(' | ');
   const drafts = eligible.map((f) => renderIssue(f, { task, screenshotBaseUrl: args.screenshotBaseUrl, labels: [args.label] }));
@@ -136,6 +140,7 @@ export async function exportIssues(args: IssuesArgs, env: Record<string, string 
     created: [],
     skippedExisting: [],
     skippedBelowSeverity: findings.length - eligible.length,
+    ignored: ignored.length,
   };
   if (args.dryRun) {
     summary.created = drafts.map((d) => ({ findingId: d.findingId, title: d.title, severity: d.severity, url: null }));
@@ -162,7 +167,7 @@ export async function exportIssues(args: IssuesArgs, env: Record<string, string 
 
 export function formatIssues(summary: IssuesSummary): string[] {
   const verb = summary.dryRun ? 'Would file' : 'Filed';
-  const lines = [`${verb} ${String(summary.created.length)} issue(s) in ${summary.repository} (${String(summary.findings)} findings; ${String(summary.skippedExisting.length)} already filed, ${String(summary.skippedBelowSeverity)} below the severity threshold)`];
+  const lines = [`${verb} ${String(summary.created.length)} issue(s) in ${summary.repository} (${String(summary.findings)} findings; ${String(summary.skippedExisting.length)} already filed, ${String(summary.skippedBelowSeverity)} below the severity threshold${summary.ignored > 0 ? `, ${String(summary.ignored)} ignored` : ''})`];
   for (const c of summary.created) lines.push(`  ${c.severity} ${c.title}${c.url ? ` - ${c.url}` : ''}`);
   return lines;
 }

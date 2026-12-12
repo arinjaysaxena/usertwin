@@ -11,6 +11,7 @@ import {
   type FindingsReport,
 } from '@usertwin/core';
 import type { DiffArgs, FindingsArgs } from './args.js';
+import { applyIgnoreList, loadIgnoreList } from './ignore.js';
 
 /** A findings file that cannot be read or is not a findings file. */
 export class FindingsReportError extends Error {
@@ -46,6 +47,10 @@ export interface FindingsSummary {
   sessions: number;
   completed: number;
   findings: { HIGH: number; MEDIUM: number; LOW: number };
+  /** Findings left out of the file and the gate because the ignore list accepts them. */
+  ignored: number;
+  /** Ignore-list ids that matched no finding (fixed, or mistyped). */
+  unmatchedIgnores: string[];
   /** The `--fail-on` threshold, or null when the command only exports. */
   failOn: 'HIGH' | 'MEDIUM' | 'LOW' | null;
   /** Process exit code: 1 when a finding at or above `failOn` exists. */
@@ -55,14 +60,16 @@ export interface FindingsSummary {
 /** Build the findings of the recorded sessions and write them to a file `usertwin diff` can compare. */
 export async function writeFindings(args: FindingsArgs): Promise<FindingsSummary> {
   const sessions = await loadSessions(resolve(args.sessions));
-  const report = buildFindingsReport(sessions);
+  const built = buildFindingsReport(sessions);
+  const { kept, ignored, unmatched } = applyIgnoreList(built.findings, await loadIgnoreList(args.ignore));
+  const report = { ...built, findings: kept };
   const file = resolve(args.out);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, `${JSON.stringify(report, null, 2)}\n`);
   const count = (severity: 'HIGH' | 'MEDIUM' | 'LOW'): number => report.findings.filter((f) => f.severity === severity).length;
   const findings = { HIGH: count('HIGH'), MEDIUM: count('MEDIUM'), LOW: count('LOW') };
   const failing = args.failOn === null ? 0 : args.failOn === 'HIGH' ? findings.HIGH : args.failOn === 'MEDIUM' ? findings.HIGH + findings.MEDIUM : findings.HIGH + findings.MEDIUM + findings.LOW;
-  return { file, sessions: report.sessions.total, completed: report.sessions.completed, findings, failOn: args.failOn, exitCode: failing > 0 ? 1 : 0 };
+  return { file, sessions: report.sessions.total, completed: report.sessions.completed, findings, ignored: ignored.length, unmatchedIgnores: unmatched, failOn: args.failOn, exitCode: failing > 0 ? 1 : 0 };
 }
 
 export function formatFindings(summary: FindingsSummary): string[] {
@@ -71,6 +78,8 @@ export function formatFindings(summary: FindingsSummary): string[] {
     `${String(summary.sessions)} sessions · ${String(summary.completed)} completed · ${String(HIGH)} HIGH, ${String(MEDIUM)} MEDIUM, ${String(LOW)} LOW findings`,
     `Findings: ${summary.file}`,
   ];
+  if (summary.ignored > 0) lines.push(`Ignored ${String(summary.ignored)} accepted finding(s)`);
+  if (summary.unmatchedIgnores.length > 0) lines.push(`Warning: ${String(summary.unmatchedIgnores.length)} ignore entr${summary.unmatchedIgnores.length === 1 ? 'y matches' : 'ies match'} no finding: ${summary.unmatchedIgnores.join(', ')}`);
   if (summary.failOn !== null && summary.exitCode === 1) lines.push(`Failing: found at least one ${summary.failOn} or higher finding (--fail-on ${summary.failOn})`);
   return lines;
 }

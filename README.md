@@ -58,7 +58,7 @@ Preview the plan and estimate without launching a browser or calling a model: ad
 `persona new` options: `--id`, `--out persona.json`, `--model`, `--base-url`, `--json`. A persona file holds one persona or an array; use it with `run --persona-file persona.json` (repeatable). Without `--personas`, the personas from the files are the panel; ids from files can also be mixed into `--personas`.
 `run` options: `--personas novice,skimmer,...`, `--persona-file <file>`, `--runs <n>` per persona, `--out .usertwin/sessions`, `--max-steps 25`, `--max-sessions 30`, `--max-tokens <n>`, `--concurrency <n>`, `--storage-state <file>`, `--dry-run`, `--model`, `--base-url`, `--browser chromium|firefox|webkit`, `--headed`, `--json`.
 `report` options: `--sessions`, `--out .usertwin/report.html`, `--json`.
-`findings` options: `--sessions`, `--out .usertwin/findings.json`, `--fail-on HIGH|MEDIUM|LOW` (exit 1 when a finding of at least that severity exists, a baseline-free CI gate), `--json`.
+`findings` options: `--sessions`, `--out .usertwin/findings.json`, `--fail-on HIGH|MEDIUM|LOW` (exit 1 when a finding of at least that severity exists, a baseline-free CI gate), `--ignore <file>` (finding ids you have accepted, one per line with an optional `# reason`; default `.usertwinignore`; they are left out of the file, the gate and `issues`), `--json`.
 `diff` options: `--tolerance 0` (completion-rate drop allowed, 0 to 1), `--json`.
 `replay` options: `--storage-state <file>`, `--sessions`, `--url <base-url>` (replay against another deployment), `--out .usertwin/replays`, `--headed`, `--json`.
 

@@ -426,6 +426,35 @@ describe('usertwin CLI', () => {
       expect(JSON.parse(c.out.join('\n')) as { failOn: string; exitCode: number }).toMatchObject({ failOn: 'LOW', exitCode: 1 });
     });
 
+    it('leaves accepted findings out of the findings file and the --fail-on gate', async () => {
+      const broken = join(dir, 'broken-ignore');
+      let c = capture();
+      expect(await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--personas', 'novice,skimmer', '--out', broken], { ...c.io, deps: { llm: () => new ScriptedModel([giveUp, giveUp]) } })).toBe(1);
+      const file = join(dir, 'all.json');
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', file, '--fail-on', 'LOW'], c.io)).toBe(1);
+      const all = (JSON.parse(await readFile(file, 'utf8')) as { findings: { id: string }[] }).findings;
+      expect(all.length).toBeGreaterThan(0);
+
+      const ignoreFile = join(dir, 'accepted.txt');
+      await writeFile(ignoreFile, `${all.map((f) => `${f.id}  # accepted`).join('\n')}\nnot-a-finding\n`);
+      const kept = join(dir, 'kept.json');
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', kept, '--fail-on', 'LOW', '--ignore', ignoreFile], c.io)).toBe(0);
+      const text = c.out.join('\n');
+      expect(text).toContain(`Ignored ${String(all.length)} accepted finding(s)`);
+      expect(text).toContain('1 ignore entry matches no finding: not-a-finding');
+      expect((JSON.parse(await readFile(kept, 'utf8')) as { findings: unknown[] }).findings).toEqual([]);
+
+      c = capture();
+      expect(await main(['issues', '--repo', 'o/r', '--sessions', broken, '--dry-run', '--min-severity', 'LOW', '--ignore', ignoreFile], c.io)).toBe(0);
+      expect(c.out.join('\n')).toContain(`Would file 0 issue(s) in o/r (0 findings; 0 already filed, 0 below the severity threshold, ${String(all.length)} ignored)`);
+
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', kept, '--ignore', join(dir, 'missing.txt')], c.io)).toBe(2);
+      expect(c.err.join('\n')).toContain('cannot read ignore file');
+    });
+
     it('exits 2 for a file that is not valid JSON or does not exist', async () => {
       const bad = join(dir, 'bad.json');
       await writeFile(bad, 'nope');

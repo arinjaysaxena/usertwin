@@ -12,9 +12,9 @@ Usage:
   usertwin persona check <persona.json>... [--json]
   usertwin report [--sessions .usertwin/sessions] [--out .usertwin/report.html] [--json]
   usertwin findings [--sessions .usertwin/sessions] [--out .usertwin/findings.json] [--fail-on HIGH|MEDIUM|LOW]
-                     [--json]
+                     [--ignore .usertwinignore] [--json]
   usertwin issues --repo <owner/name> [--sessions .usertwin/sessions] [--min-severity MEDIUM] [--label usertwin]
-                     [--screenshot-base-url <url>] [--dry-run] [--json]
+                     [--screenshot-base-url <url>] [--ignore .usertwinignore] [--dry-run] [--json]
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
   usertwin compare <urlA> <urlB> --task "<text>" [--task ...] [same options as run; --out defaults to .usertwin/compare]
   usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
@@ -115,6 +115,8 @@ export interface FindingsArgs {
   out: string;
   /** Exit 1 when a finding of at least this severity exists. */
   failOn: 'HIGH' | 'MEDIUM' | 'LOW' | null;
+  /** File of accepted finding ids; undefined means `.usertwinignore` when it exists. */
+  ignore: string | undefined;
   json: boolean;
 }
 
@@ -132,6 +134,8 @@ export interface IssuesArgs {
   minSeverity: 'HIGH' | 'MEDIUM' | 'LOW';
   label: string;
   screenshotBaseUrl: string | undefined;
+  /** File of accepted finding ids; undefined means `.usertwinignore` when it exists. */
+  ignore: string | undefined;
   dryRun: boolean;
   json: boolean;
 }
@@ -203,11 +207,16 @@ function strictParse(args: readonly string[], options: NonNullable<ParseArgsConf
   }
 }
 
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
 function parseFindings(rest: readonly string[]): Parsed {
   const { values, positionals } = strictParse(rest, {
     sessions: { type: 'string', default: '.usertwin/sessions' },
     out: { type: 'string', default: '.usertwin/findings.json' },
     'fail-on': { type: 'string' },
+    ignore: { type: 'string' },
     json: { type: 'boolean', default: false },
   });
   if (positionals.length > 0) throw new ConfigError('findings takes no positional arguments; use --sessions <dir>.');
@@ -217,7 +226,7 @@ function parseFindings(rest: readonly string[]): Parsed {
     if (severity !== 'HIGH' && severity !== 'MEDIUM' && severity !== 'LOW') throw new ConfigError(`--fail-on must be HIGH, MEDIUM or LOW, got "${String(values['fail-on'])}"`);
     failOn = severity;
   }
-  return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), failOn, json: values.json === true } };
+  return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), failOn, ignore: optionalString(values.ignore), json: values.json === true } };
 }
 
 function parseIssues(rest: readonly string[]): Parsed {
@@ -227,6 +236,7 @@ function parseIssues(rest: readonly string[]): Parsed {
     'min-severity': { type: 'string', default: 'MEDIUM' },
     label: { type: 'string', default: 'usertwin' },
     'screenshot-base-url': { type: 'string' },
+    ignore: { type: 'string' },
     'dry-run': { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
   });
@@ -241,7 +251,7 @@ function parseIssues(rest: readonly string[]): Parsed {
   if (label === '') throw new ConfigError('--label must not be empty.');
   return {
     command: 'issues',
-    args: { repo, sessions: String(values.sessions), minSeverity: severity, label, screenshotBaseUrl: base, dryRun: values['dry-run'] === true, json: values.json === true },
+    args: { repo, sessions: String(values.sessions), minSeverity: severity, label, screenshotBaseUrl: base, ignore: optionalString(values.ignore), dryRun: values['dry-run'] === true, json: values.json === true },
   };
 }
 
