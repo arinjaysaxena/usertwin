@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffableFinding } from '@usertwin/core';
-import { failsGate, findingsToJunit } from '../src/junit.js';
+import { failsGate, findingsToAnnotations, findingsToJunit } from '../src/junit.js';
 
 function finding(over: Partial<DiffableFinding>): DiffableFinding {
   return {
@@ -49,5 +49,22 @@ describe('findingsToJunit', () => {
     expect(failsGate('LOW', 'MEDIUM')).toBe(false);
     expect(failsGate('HIGH', 'MEDIUM')).toBe(true);
     expect(failsGate('LOW', null)).toBe(true);
+  });
+});
+
+describe('findingsToAnnotations', () => {
+  it('maps severity to error, warning and notice and describes the element', () => {
+    const lines = findingsToAnnotations([finding({}), finding({ id: 'f-2', severity: 'MEDIUM' }), finding({ id: 'f-3', severity: 'LOW' })]);
+    expect(lines.map((l) => l.split(' ')[0])).toEqual(['::error', '::warning', '::notice']);
+    expect(lines[0]).toBe(
+      '::error title=UX HIGH%3A Button "Pay" does nothing::button "Pay <now>" on /checkout: 2 of 3 sessions affected (novice, skimmer); signals DEAD_CLICK, RAGE_CLICK; id f-1',
+    );
+  });
+
+  it('escapes workflow command characters so a title cannot start a new command', () => {
+    const [line] = findingsToAnnotations([finding({ title: '100% broken,\n::error::x', fingerprint: { role: 'button', name: 'a\nb', selector: '#x', urlPattern: '/' } })]);
+    expect(line).not.toContain('\n');
+    expect(line).toContain('title=UX HIGH%3A 100%25 broken%2C%0A%3A%3Aerror%3A%3Ax::');
+    expect(line).toContain('button "a%0Ab" on /');
   });
 });

@@ -67,3 +67,4 @@ Rules for v1:
 - [x] Gate a single run in CI without a baseline: `usertwin findings --fail-on <severity>`
 - [x] Accept known findings: `--ignore` / `.usertwinignore` for `findings` and `issues`, with stale-entry warnings
 - [x] Show findings in CI test-result views: `usertwin findings --junit <file>` writes a JUnit XML report
+- [x] Show findings as GitHub Actions annotations: `usertwin findings --annotations`

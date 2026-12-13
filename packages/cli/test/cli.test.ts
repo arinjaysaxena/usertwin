@@ -443,6 +443,23 @@ describe('usertwin CLI', () => {
       expect(JSON.parse(c.out.join('\n')) as { junit: string }).toMatchObject({ junit: junitFile });
     });
 
+    it('prints GitHub annotations for each finding with --annotations', async () => {
+      const broken = join(dir, 'broken-annotations');
+      let c = capture();
+      expect(await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--personas', 'novice,skimmer', '--out', broken], { ...c.io, deps: { llm: () => new ScriptedModel([giveUp, giveUp]) } })).toBe(1);
+      const out = join(dir, 'annotations-findings.json');
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', out, '--annotations'], c.io)).toBe(0);
+      const annotations = c.out.filter((line) => /^::(error|warning|notice) title=UX /.test(line));
+      expect(annotations.length).toBeGreaterThan(0);
+      expect(c.out[0]).toMatch(/^::(error|warning|notice) title=UX /);
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', out], c.io)).toBe(0);
+      expect(c.out.join('\n')).not.toContain('::');
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', out, '--annotations', '--json'], c.io)).toBe(2);
+    });
+
     it('leaves accepted findings out of the findings file and the --fail-on gate', async () => {
       const broken = join(dir, 'broken-ignore');
       let c = capture();

@@ -25,6 +25,28 @@ export function failsGate(severity: Severity, failOn: Severity | null): boolean 
   return failOn === null || RANK[severity] >= RANK[failOn];
 }
 
+function escapeCommandData(text: string): string {
+  return text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+}
+
+function escapeCommandProperty(text: string): string {
+  return escapeCommandData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
+}
+
+const ANNOTATION: Record<Severity, string> = { HIGH: 'error', MEDIUM: 'warning', LOW: 'notice' };
+
+/**
+ * The findings as GitHub Actions workflow commands, one annotation per finding on the run's summary:
+ * HIGH is an error, MEDIUM a warning and LOW a notice. Printed to stdout, they appear without a report file.
+ */
+export function findingsToAnnotations(findings: readonly DiffableFinding[]): string[] {
+  return findings.map((f) => {
+    const where = `${f.fingerprint.role} "${f.fingerprint.name}" on ${f.fingerprint.urlPattern}`;
+    const detail = `${where}: ${String(f.sessionsAffected)} of ${String(f.sessionsTotal)} sessions affected (${f.personas.join(', ')}); signals ${f.signalKinds.join(', ')}; id ${f.id}`;
+    return `::${ANNOTATION[f.severity]} title=${escapeCommandProperty(`UX ${f.severity}: ${f.title}`)}::${escapeCommandData(detail)}`;
+  });
+}
+
 /**
  * The findings as a JUnit XML report, one test case per finding, so CI systems that read test results
  * (GitHub, GitLab, Jenkins, Azure) list each UX problem as a failed test.

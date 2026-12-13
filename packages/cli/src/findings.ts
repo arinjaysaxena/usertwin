@@ -12,7 +12,7 @@ import {
 } from '@usertwin/core';
 import type { DiffArgs, FindingsArgs } from './args.js';
 import { applyIgnoreList, loadIgnoreList } from './ignore.js';
-import { findingsToJunit } from './junit.js';
+import { findingsToAnnotations, findingsToJunit } from './junit.js';
 
 /** A findings file that cannot be read or is not a findings file. */
 export class FindingsReportError extends Error {
@@ -47,6 +47,8 @@ export interface FindingsSummary {
   file: string;
   /** The JUnit XML report, when `--junit` asked for one. */
   junit: string | null;
+  /** GitHub Actions annotation commands, one per finding, when `--annotations` asked for them. */
+  annotations: string[];
   sessions: number;
   completed: number;
   findings: { HIGH: number; MEDIUM: number; LOW: number };
@@ -78,12 +80,14 @@ export async function writeFindings(args: FindingsArgs): Promise<FindingsSummary
   const count = (severity: 'HIGH' | 'MEDIUM' | 'LOW'): number => report.findings.filter((f) => f.severity === severity).length;
   const findings = { HIGH: count('HIGH'), MEDIUM: count('MEDIUM'), LOW: count('LOW') };
   const failing = args.failOn === null ? 0 : args.failOn === 'HIGH' ? findings.HIGH : args.failOn === 'MEDIUM' ? findings.HIGH + findings.MEDIUM : findings.HIGH + findings.MEDIUM + findings.LOW;
-  return { file, junit, sessions: report.sessions.total, completed: report.sessions.completed, findings, ignored: ignored.length, unmatchedIgnores: unmatched, failOn: args.failOn, exitCode: failing > 0 ? 1 : 0 };
+  const annotations = args.annotations ? findingsToAnnotations(report.findings) : [];
+  return { file, junit, annotations, sessions: report.sessions.total, completed: report.sessions.completed, findings, ignored: ignored.length, unmatchedIgnores: unmatched, failOn: args.failOn, exitCode: failing > 0 ? 1 : 0 };
 }
 
 export function formatFindings(summary: FindingsSummary): string[] {
   const { HIGH, MEDIUM, LOW } = summary.findings;
   const lines = [
+    ...summary.annotations,
     `${String(summary.sessions)} sessions · ${String(summary.completed)} completed · ${String(HIGH)} HIGH, ${String(MEDIUM)} MEDIUM, ${String(LOW)} LOW findings`,
     `Findings: ${summary.file}`,
   ];
