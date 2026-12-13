@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LlmError, ScriptedModel, getPersona, loadSessions, serveStatic, type ChatMessage, type Llm, type StaticServer } from '@usertwin/core';
@@ -458,6 +458,24 @@ describe('usertwin CLI', () => {
       expect(c.out.join('\n')).not.toContain('::');
       c = capture();
       expect(await main(['findings', '--sessions', broken, '--out', out, '--annotations', '--json'], c.io)).toBe(2);
+    });
+
+    it('appends a Markdown summary of the findings with --summary', async () => {
+      const broken = join(dir, 'broken-summary');
+      let c = capture();
+      expect(await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--personas', 'novice,skimmer', '--out', broken], { ...c.io, deps: { llm: () => new ScriptedModel([giveUp, giveUp]) } })).toBe(1);
+      const file = join(dir, 'summary', 'job.md');
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, 'earlier step\n');
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', join(dir, 'summary-findings.json'), '--summary', file], c.io)).toBe(0);
+      expect(c.out.join('\n')).toContain(`Summary appended to: ${file}`);
+      const text = await readFile(file, 'utf8');
+      expect(text.startsWith('earlier step\n## usertwin findings')).toBe(true);
+      expect(text).toMatch(/\| (HIGH|MEDIUM|LOW) \| /);
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', join(dir, 'summary-findings.json'), '--summary', file], c.io)).toBe(0);
+      expect((await readFile(file, 'utf8')).match(/## usertwin findings/g)).toHaveLength(2);
     });
 
     it('leaves accepted findings out of the findings file and the --fail-on gate', async () => {

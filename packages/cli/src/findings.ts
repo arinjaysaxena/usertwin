@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import {
   FINDINGS_REPORT_VERSION,
@@ -13,6 +13,7 @@ import {
 import type { DiffArgs, FindingsArgs } from './args.js';
 import { applyIgnoreList, loadIgnoreList } from './ignore.js';
 import { findingsToAnnotations, findingsToJunit } from './junit.js';
+import { findingsToMarkdown } from './summary.js';
 
 /** A findings file that cannot be read or is not a findings file. */
 export class FindingsReportError extends Error {
@@ -47,6 +48,8 @@ export interface FindingsSummary {
   file: string;
   /** The JUnit XML report, when `--junit` asked for one. */
   junit: string | null;
+  /** The Markdown summary file the findings were appended to, when `--summary` asked for one. */
+  summaryFile: string | null;
   /** GitHub Actions annotation commands, one per finding, when `--annotations` asked for them. */
   annotations: string[];
   sessions: number;
@@ -77,11 +80,17 @@ export async function writeFindings(args: FindingsArgs): Promise<FindingsSummary
     await mkdir(dirname(junit), { recursive: true });
     await writeFile(junit, findingsToJunit(report.findings, args.failOn));
   }
+  let summaryFile: string | null = null;
+  if (args.summary !== undefined) {
+    summaryFile = resolve(args.summary);
+    await mkdir(dirname(summaryFile), { recursive: true });
+    await appendFile(summaryFile, findingsToMarkdown(report.findings, { sessions: report.sessions.total, completed: report.sessions.completed }));
+  }
   const count = (severity: 'HIGH' | 'MEDIUM' | 'LOW'): number => report.findings.filter((f) => f.severity === severity).length;
   const findings = { HIGH: count('HIGH'), MEDIUM: count('MEDIUM'), LOW: count('LOW') };
   const failing = args.failOn === null ? 0 : args.failOn === 'HIGH' ? findings.HIGH : args.failOn === 'MEDIUM' ? findings.HIGH + findings.MEDIUM : findings.HIGH + findings.MEDIUM + findings.LOW;
   const annotations = args.annotations ? findingsToAnnotations(report.findings) : [];
-  return { file, junit, annotations, sessions: report.sessions.total, completed: report.sessions.completed, findings, ignored: ignored.length, unmatchedIgnores: unmatched, failOn: args.failOn, exitCode: failing > 0 ? 1 : 0 };
+  return { file, junit, summaryFile, annotations, sessions: report.sessions.total, completed: report.sessions.completed, findings, ignored: ignored.length, unmatchedIgnores: unmatched, failOn: args.failOn, exitCode: failing > 0 ? 1 : 0 };
 }
 
 export function formatFindings(summary: FindingsSummary): string[] {
@@ -92,6 +101,7 @@ export function formatFindings(summary: FindingsSummary): string[] {
     `Findings: ${summary.file}`,
   ];
   if (summary.junit !== null) lines.push(`JUnit report: ${summary.junit}`);
+  if (summary.summaryFile !== null) lines.push(`Summary appended to: ${summary.summaryFile}`);
   if (summary.ignored > 0) lines.push(`Ignored ${String(summary.ignored)} accepted finding(s)`);
   if (summary.unmatchedIgnores.length > 0) lines.push(`Warning: ${String(summary.unmatchedIgnores.length)} ignore entr${summary.unmatchedIgnores.length === 1 ? 'y matches' : 'ies match'} no finding: ${summary.unmatchedIgnores.join(', ')}`);
   if (summary.failOn !== null && summary.exitCode === 1) lines.push(`Failing: found at least one ${summary.failOn} or higher finding (--fail-on ${summary.failOn})`);

@@ -105,6 +105,7 @@ describe('parseCli', () => {
     it('parses findings with defaults and options', () => {
       expect(parseCli(['findings'])).toEqual({ command: 'findings', args: { sessions: '.usertwin/sessions', out: '.usertwin/findings.json', failOn: null, annotations: false, json: false } });
       expect(parseCli(['findings', '--annotations'])).toMatchObject({ args: { annotations: true } });
+      expect(parseCli(['findings', '--summary', 's.md'])).toMatchObject({ args: { summary: 's.md' } });
       expect(() => parseCli(['findings', '--annotations', '--json'])).toThrow(/cannot be combined/);
       expect(parseCli(['findings', '--sessions', 's', '--out', 'o.json', '--json'])).toMatchObject({ args: { sessions: 's', out: 'o.json', json: true } });
       expect(() => parseCli(['findings', 'dir'])).toThrow(ConfigError);
