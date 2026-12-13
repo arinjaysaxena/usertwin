@@ -408,6 +408,17 @@ describe('usertwin CLI', () => {
       expect(await main(['diff', baselineFile, baselineFile], c.io)).toBe(0);
       expect(c.out.at(-1)).toBe('No regression');
 
+      // --summary appends a Markdown section for the job summary, and appends again rather than overwriting
+      const summaryFile = join(dir, 'nested', 'summary.md');
+      c = capture();
+      expect(await main(['diff', baselineFile, currentFile, '--summary', summaryFile], c.io)).toBe(1);
+      expect(c.out.join('\n')).toContain(`Summary appended to: ${summaryFile}`);
+      expect(await main(['diff', baselineFile, baselineFile, '--summary', summaryFile], capture().io)).toBe(0);
+      const markdown = await readFile(summaryFile, 'utf8');
+      expect(markdown.match(/## usertwin diff/g)).toHaveLength(2);
+      expect(markdown).toContain('**Regression**');
+      expect(markdown).toContain('**No regression**');
+
       c = capture();
       expect(await main(['diff', currentFile, baselineFile, '--json'], c.io)).toBe(0);
       expect(JSON.parse(c.out.join('\n')) as { regression: boolean; exitCode: number }).toMatchObject({ regression: false, exitCode: 0 });

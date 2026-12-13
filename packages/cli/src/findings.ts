@@ -13,7 +13,7 @@ import {
 import type { DiffArgs, FindingsArgs } from './args.js';
 import { applyIgnoreList, loadIgnoreList } from './ignore.js';
 import { findingsToAnnotations, findingsToJunit } from './junit.js';
-import { findingsToMarkdown } from './summary.js';
+import { diffToMarkdown, findingsToMarkdown } from './summary.js';
 
 /** A findings file that cannot be read or is not a findings file. */
 export class FindingsReportError extends Error {
@@ -109,6 +109,8 @@ export function formatFindings(summary: FindingsSummary): string[] {
 }
 
 export interface DiffSummary extends FindingsDiff {
+  /** The Markdown summary file the diff was appended to, when `--summary` asked for one. */
+  summaryFile: string | null;
   /** Process exit code: 0 no regression, 1 regression. */
   exitCode: 0 | 1;
 }
@@ -116,7 +118,13 @@ export interface DiffSummary extends FindingsDiff {
 export async function compareFindings(args: DiffArgs): Promise<DiffSummary> {
   const [baseline, current] = await Promise.all([loadFindingsReport(resolve(args.baseline)), loadFindingsReport(resolve(args.current))]);
   const diff = diffFindings(baseline, current, { completionTolerance: args.tolerance });
-  return { ...diff, exitCode: diff.regression ? 1 : 0 };
+  let summaryFile: string | null = null;
+  if (args.summary !== undefined) {
+    summaryFile = resolve(args.summary);
+    await mkdir(dirname(summaryFile), { recursive: true });
+    await appendFile(summaryFile, diffToMarkdown(diff));
+  }
+  return { ...diff, summaryFile, exitCode: diff.regression ? 1 : 0 };
 }
 
 export { formatDiff };

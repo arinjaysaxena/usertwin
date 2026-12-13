@@ -115,7 +115,10 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
     if (parsed.command === 'diff') {
       const summary = await compareFindings(parsed.args);
       if (parsed.args.json) out(JSON.stringify(summary, null, 2));
-      else for (const line of formatDiff(summary)) out(line);
+      else {
+        for (const line of formatDiff(summary)) out(line);
+        if (summary.summaryFile !== null) out(`Summary appended to: ${summary.summaryFile}`);
+      }
       return summary.exitCode;
     }
     if (parsed.command === 'compare') {

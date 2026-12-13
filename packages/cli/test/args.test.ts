@@ -113,8 +113,9 @@ describe('parseCli', () => {
       expect(() => parseCli(['findings', '--fail-on', 'critical'])).toThrow(/--fail-on must be HIGH, MEDIUM or LOW/);
     });
     it('parses diff with a tolerance and validates it', () => {
-      expect(parseCli(['diff', 'a.json', 'b.json'])).toEqual({ command: 'diff', args: { baseline: 'a.json', current: 'b.json', tolerance: 0, json: false } });
+      expect(parseCli(['diff', 'a.json', 'b.json'])).toEqual({ command: 'diff', args: { baseline: 'a.json', current: 'b.json', tolerance: 0, summary: undefined, json: false } });
       expect(parseCli(['diff', 'a.json', 'b.json', '--tolerance', '0.1', '--json'])).toMatchObject({ args: { tolerance: 0.1, json: true } });
+      expect(parseCli(['diff', 'a.json', 'b.json', '--summary', 'out.md'])).toMatchObject({ args: { summary: 'out.md' } });
       expect(() => parseCli(['diff', 'a.json'])).toThrow(/exactly two files/);
       expect(() => parseCli(['diff', 'a', 'b', 'c'])).toThrow(/exactly two files/);
       expect(() => parseCli(['diff', 'a', 'b', '--tolerance', '2'])).toThrow(/--tolerance/);

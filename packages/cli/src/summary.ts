@@ -1,4 +1,4 @@
-import type { DiffableFinding } from '@usertwin/core';
+import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
 
 interface SummaryCounts {
   sessions: number;
@@ -33,5 +33,36 @@ export function findingsToMarkdown(findings: readonly DiffableFinding[], counts:
     );
   }
   lines.push('');
+  return lines.join('\n');
+}
+
+const pct = (rate: number): string => `${String(Math.round(rate * 100))}%`;
+
+/**
+ * The difference between two findings files as a Markdown section for a GitHub Actions job summary:
+ * the verdict, the completion change, then a table row per new, worse, resolved and improved finding.
+ */
+export function diffToMarkdown(diff: FindingsDiff): string {
+  const points = Math.round(diff.completion.delta * 100);
+  const lines = [
+    '## usertwin diff',
+    '',
+    diff.regression ? '**Regression**' : '**No regression**',
+    '',
+    `Completion ${pct(diff.completion.baseline)} → ${pct(diff.completion.current)} (${points > 0 ? '+' : ''}${String(points)} pts)`,
+    '',
+  ];
+  const byScore = (a: DiffableFinding, b: DiffableFinding): number => b.score - a.score || a.id.localeCompare(b.id);
+  const rows: string[] = [];
+  for (const f of [...diff.added].sort(byScore)) rows.push(`| New | ${f.severity} | ${cell(f.title)} |`);
+  for (const c of diff.worse) rows.push(`| Worse | ${c.before.severity} → ${c.after.severity} | ${cell(c.after.title)} |`);
+  for (const f of [...diff.resolved].sort(byScore)) rows.push(`| Resolved | ${f.severity} | ${cell(f.title)} |`);
+  for (const c of diff.improved) rows.push(`| Improved | ${c.before.severity} → ${c.after.severity} | ${cell(c.after.title)} |`);
+  if (rows.length === 0) {
+    lines.push(`No findings changed (${String(diff.unchanged.length)} unchanged).`, '');
+    return lines.join('\n');
+  }
+  lines.push('| Change | Severity | Finding |', '| --- | --- | --- |', ...rows, '');
+  if (diff.unchanged.length > 0) lines.push(`${String(diff.unchanged.length)} finding${diff.unchanged.length === 1 ? '' : 's'} unchanged.`, '');
   return lines.join('\n');
 }

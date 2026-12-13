@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DiffableFinding } from '@usertwin/core';
-import { findingsToMarkdown } from '../src/summary.js';
+import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
+import { diffToMarkdown, findingsToMarkdown } from '../src/summary.js';
 
 const finding: DiffableFinding = {
   id: 'f-1',
@@ -29,5 +29,50 @@ describe('findingsToMarkdown', () => {
     expect(md).toContain('2 of 2 sessions completed · 0 findings');
     expect(md).toContain('No findings.');
     expect(md).not.toContain('| Severity');
+  });
+});
+
+describe('diffToMarkdown', () => {
+  const empty: FindingsDiff = {
+    added: [],
+    resolved: [],
+    worse: [],
+    improved: [],
+    unchanged: [],
+    completion: { baseline: 1, current: 1, delta: 0 },
+    newHigh: [],
+    regression: false,
+  };
+
+  it('lists new, worse, resolved and improved findings with the verdict and completion change', () => {
+    const medium: DiffableFinding = { ...finding, id: 'f-2', title: 'Link "Back" | loops', severity: 'MEDIUM', score: 4 };
+    const md = diffToMarkdown({
+      ...empty,
+      added: [finding],
+      worse: [{ before: { ...medium, severity: 'LOW' }, after: medium }],
+      resolved: [{ ...finding, id: 'f-3', title: 'Old problem', severity: 'LOW', score: 1 }],
+      improved: [{ before: finding, after: { ...finding, severity: 'MEDIUM' } }],
+      unchanged: [{ before: finding, after: finding }],
+      completion: { baseline: 1, current: 0.5, delta: -0.5 },
+      newHigh: [finding],
+      regression: true,
+    });
+    expect(md).toContain('## usertwin diff');
+    expect(md).toContain('**Regression**');
+    expect(md).toContain('Completion 100% → 50% (-50 pts)');
+    expect(md).toContain('| New | HIGH | Button "Pay \\| now" does nothing |');
+    expect(md).toContain('| Worse | LOW → MEDIUM | Link "Back" \\| loops |');
+    expect(md).toContain('| Resolved | LOW | Old problem |');
+    expect(md).toContain('| Improved | HIGH → MEDIUM | Button "Pay \\| now" does nothing |');
+    expect(md).toContain('1 finding unchanged.');
+    expect(md.endsWith('\n')).toBe(true);
+  });
+
+  it('says so when nothing changed', () => {
+    const md = diffToMarkdown({ ...empty, unchanged: [{ before: finding, after: finding }] });
+    expect(md).toContain('**No regression**');
+    expect(md).toContain('Completion 100% → 100% (0 pts)');
+    expect(md).toContain('No findings changed (1 unchanged).');
+    expect(md).not.toContain('| Change');
   });
 });

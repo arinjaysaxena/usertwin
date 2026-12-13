@@ -15,7 +15,7 @@ Usage:
                      [--ignore .usertwinignore] [--junit <file>] [--annotations] [--summary <file>] [--json]
   usertwin issues --repo <owner/name> [--sessions .usertwin/sessions] [--min-severity MEDIUM] [--label usertwin]
                      [--screenshot-base-url <url>] [--ignore .usertwinignore] [--dry-run] [--json]
-  usertwin diff <baseline.json> <current.json> [--tolerance 0] [--json]
+  usertwin diff <baseline.json> <current.json> [--tolerance 0] [--summary <file>] [--json]
   usertwin compare <urlA> <urlB> --task "<text>" [--task ...] [same options as run; --out defaults to .usertwin/compare]
   usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
                      [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
@@ -131,6 +131,8 @@ export interface DiffArgs {
   current: string;
   /** Completion-rate drop (0..1) tolerated before the diff counts as a regression. */
   tolerance: number;
+  /** Append the diff as a Markdown section to this file (a GitHub job summary). */
+  summary: string | undefined;
   json: boolean;
 }
 
@@ -311,13 +313,14 @@ function parseReport(rest: readonly string[]): Parsed {
 function parseDiff(rest: readonly string[]): Parsed {
   const { values, positionals } = strictParse(rest, {
     tolerance: { type: 'string', default: '0' },
+    summary: { type: 'string' },
     json: { type: 'boolean', default: false },
   });
   const [baseline, current, ...extra] = positionals;
   if (!baseline || !current || extra.length > 0) throw new ConfigError('diff needs exactly two files: usertwin diff <baseline.json> <current.json>');
   const tolerance = Number(values.tolerance);
   if (!Number.isFinite(tolerance) || tolerance < 0 || tolerance > 1) throw new ConfigError(`--tolerance must be a number from 0 to 1, got "${String(values.tolerance)}"`);
-  return { command: 'diff', args: { baseline, current, tolerance, json: values.json === true } };
+  return { command: 'diff', args: { baseline, current, tolerance, summary: optionalString(values.summary), json: values.json === true } };
 }
 
 /** Parse argv (without the node and script entries). Throws ConfigError for anything the user can fix. */
