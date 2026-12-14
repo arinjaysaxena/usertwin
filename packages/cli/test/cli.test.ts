@@ -464,6 +464,22 @@ describe('usertwin CLI', () => {
       expect(JSON.parse(c.out.join('\n')) as { junit: string }).toMatchObject({ junit: junitFile });
     });
 
+    it('writes a SARIF log with --sarif', async () => {
+      const broken = join(dir, 'broken-sarif');
+      let c = capture();
+      expect(await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--personas', 'novice,skimmer', '--out', broken], { ...c.io, deps: { llm: () => new ScriptedModel([giveUp, giveUp]) } })).toBe(1);
+      const sarifFile = join(dir, 'reports', 'usertwin.sarif');
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', join(dir, 'sarif-findings.json'), '--sarif', sarifFile], c.io)).toBe(0);
+      expect(c.out.join('\n')).toContain(`SARIF log: ${sarifFile}`);
+      const log = JSON.parse(await readFile(sarifFile, 'utf8')) as { version: string; runs: { results: unknown[] }[] };
+      expect(log.version).toBe('2.1.0');
+      expect(log.runs[0]?.results.length).toBeGreaterThan(0);
+      c = capture();
+      expect(await main(['findings', '--sessions', broken, '--out', join(dir, 'sarif-findings.json'), '--sarif', sarifFile, '--json'], c.io)).toBe(0);
+      expect(JSON.parse(c.out.join('\n')) as { sarif: string }).toMatchObject({ sarif: sarifFile });
+    });
+
     it('prints GitHub annotations for each finding with --annotations', async () => {
       const broken = join(dir, 'broken-annotations');
       let c = capture();

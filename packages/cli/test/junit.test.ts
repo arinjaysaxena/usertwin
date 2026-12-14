@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
-import { diffToAnnotations, failsGate, findingsToAnnotations, findingsToJunit } from '../src/junit.js';
+import { diffToAnnotations, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif } from '../src/junit.js';
 
 function finding(over: Partial<DiffableFinding>): DiffableFinding {
   return {
@@ -99,5 +99,30 @@ describe('diffToAnnotations', () => {
 
   it('is empty when nothing got worse', () => {
     expect(diffToAnnotations({ ...none, resolved: [finding({})] })).toEqual([]);
+  });
+});
+
+describe('findingsToSarif', () => {
+  it('writes a SARIF 2.1.0 log with one result per finding and levels from severity', () => {
+    const log = JSON.parse(findingsToSarif([finding({}), finding({ id: 'f-2', severity: 'MEDIUM', signalKinds: ['LOOP'] }), finding({ id: 'f-3', severity: 'LOW', signalKinds: ['DWELL'] })])) as {
+      version: string;
+      runs: { tool: { driver: { name: string; rules: { id: string }[] } }; results: { ruleId: string; level: string; partialFingerprints: Record<string, string>; locations: { logicalLocations: { fullyQualifiedName: string }[] }[]; message: { text: string } }[] }[];
+    };
+    expect(log.version).toBe('2.1.0');
+    const [run] = log.runs;
+    if (run === undefined) throw new Error('no run');
+    expect(run.tool.driver.name).toBe('usertwin');
+    expect(run.tool.driver.rules.map((r) => r.id)).toEqual(['usertwin/DEAD_CLICK', 'usertwin/DWELL', 'usertwin/LOOP']);
+    expect(run.results.map((r) => r.level)).toEqual(['error', 'warning', 'note']);
+    expect(run.results.map((r) => r.ruleId)).toEqual(['usertwin/DEAD_CLICK', 'usertwin/LOOP', 'usertwin/DWELL']);
+    expect(run.results[0]?.partialFingerprints['usertwinFindingId/v1']).toBe('f-1');
+    expect(run.results[0]?.locations[0]?.logicalLocations[0]?.fullyQualifiedName).toBe('/checkout > button "Pay <now>"');
+    expect(run.results[0]?.message.text).toContain('2 of 3 sessions affected');
+  });
+
+  it('is a valid empty log when there are no findings', () => {
+    const log = JSON.parse(findingsToSarif([])) as { runs: { results: unknown[]; tool: { driver: { rules: unknown[] } } }[] };
+    expect(log.runs[0]?.results).toEqual([]);
+    expect(log.runs[0]?.tool.driver.rules).toEqual([]);
   });
 });

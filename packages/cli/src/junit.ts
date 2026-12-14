@@ -98,3 +98,42 @@ export function findingsToJunit(findings: readonly DiffableFinding[], failOn: Se
   lines.push('</testsuite>', '');
   return lines.join('\n');
 }
+
+const SARIF_LEVEL: Record<Severity, string> = { HIGH: 'error', MEDIUM: 'warning', LOW: 'note' };
+
+/**
+ * The findings as a SARIF 2.1.0 log for code-scanning dashboards. One rule per friction signal kind, one result per
+ * finding. A finding lives on a page, not in a source file, so results carry a logical location (the element and URL
+ * pattern) instead of a file region, and the finding id is the stable fingerprint across runs.
+ */
+export function findingsToSarif(findings: readonly DiffableFinding[]): string {
+  const kinds = [...new Set(findings.map((f) => f.signalKinds[0] ?? 'UNKNOWN'))].sort();
+  const log = {
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    version: '2.1.0',
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: 'usertwin',
+            informationUri: 'https://github.com/arinjaysaxena/usertwin',
+            rules: kinds.map((kind) => ({ id: `usertwin/${kind}`, name: kind, shortDescription: { text: `Friction signal ${kind}` } })),
+          },
+        },
+        results: findings.map((f) => ({
+          ruleId: `usertwin/${f.signalKinds[0] ?? 'UNKNOWN'}`,
+          level: SARIF_LEVEL[f.severity],
+          message: { text: `${f.title}. ${describe(f)}` },
+          locations: [
+            {
+              logicalLocations: [{ name: f.fingerprint.name, fullyQualifiedName: `${f.fingerprint.urlPattern} > ${f.fingerprint.role} "${f.fingerprint.name}"`, kind: 'element' }],
+            },
+          ],
+          partialFingerprints: { 'usertwinFindingId/v1': f.id },
+          properties: { severity: f.severity, score: f.score, sessionsAffected: f.sessionsAffected, sessionsTotal: f.sessionsTotal, personas: f.personas, selector: f.fingerprint.selector },
+        })),
+      },
+    ],
+  };
+  return `${JSON.stringify(log, null, 2)}\n`;
+}

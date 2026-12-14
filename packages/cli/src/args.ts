@@ -12,7 +12,7 @@ Usage:
   usertwin persona check <persona.json>... [--json]
   usertwin report [--sessions .usertwin/sessions] [--out .usertwin/report.html] [--json]
   usertwin findings [--sessions .usertwin/sessions] [--out .usertwin/findings.json] [--fail-on HIGH|MEDIUM|LOW]
-                     [--ignore .usertwinignore] [--junit <file>] [--annotations] [--summary <file>] [--json]
+                     [--ignore .usertwinignore] [--junit <file>] [--sarif <file>] [--annotations] [--summary <file>] [--json]
   usertwin issues --repo <owner/name> [--sessions .usertwin/sessions] [--min-severity MEDIUM] [--label usertwin]
                      [--screenshot-base-url <url>] [--ignore .usertwinignore] [--dry-run] [--json]
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--annotations] [--summary <file>] [--json]
@@ -119,6 +119,8 @@ export interface FindingsArgs {
   ignore: string | undefined;
   /** Also write the findings as a JUnit XML report to this file. */
   junit: string | undefined;
+  /** Also write the findings as a SARIF 2.1.0 log to this file. */
+  sarif: string | undefined;
   /** Print each finding as a GitHub Actions annotation before the summary. */
   annotations: boolean;
   /** Append the findings as a Markdown section to this file (a GitHub job summary). */
@@ -228,6 +230,7 @@ function parseFindings(rest: readonly string[]): Parsed {
     'fail-on': { type: 'string' },
     ignore: { type: 'string' },
     junit: { type: 'string' },
+    sarif: { type: 'string' },
     annotations: { type: 'boolean', default: false },
     summary: { type: 'string' },
     json: { type: 'boolean', default: false },
@@ -240,7 +243,7 @@ function parseFindings(rest: readonly string[]): Parsed {
     if (severity !== 'HIGH' && severity !== 'MEDIUM' && severity !== 'LOW') throw new ConfigError(`--fail-on must be HIGH, MEDIUM or LOW, got "${String(values['fail-on'])}"`);
     failOn = severity;
   }
-  return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), failOn, ignore: optionalString(values.ignore), junit: optionalString(values.junit), annotations: values.annotations === true, summary: optionalString(values.summary), json: values.json === true } };
+  return { command: 'findings', args: { sessions: String(values.sessions), out: String(values.out), failOn, ignore: optionalString(values.ignore), junit: optionalString(values.junit), sarif: optionalString(values.sarif), annotations: values.annotations === true, summary: optionalString(values.summary), json: values.json === true } };
 }
 
 function parseIssues(rest: readonly string[]): Parsed {

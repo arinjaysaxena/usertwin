@@ -71,3 +71,4 @@ Rules for v1:
 - [x] Show findings on the GitHub job summary page: `usertwin findings --summary <file>` appends a Markdown table
 - [x] Show the regression diff on the GitHub job summary page: `usertwin diff --summary <file>` appends a Markdown table
 - [x] Show regressions as GitHub Actions annotations: `usertwin diff --annotations`
+- [x] Show findings in code scanning: `usertwin findings --sarif <file>` writes a SARIF 2.1.0 log
