@@ -12,7 +12,7 @@ import {
 } from '@usertwin/core';
 import type { DiffArgs, FindingsArgs } from './args.js';
 import { applyIgnoreList, loadIgnoreList } from './ignore.js';
-import { findingsToAnnotations, findingsToJunit, findingsToSarif } from './junit.js';
+import { diffToJunit, diffToSarif, findingsToAnnotations, findingsToJunit, findingsToSarif } from './junit.js';
 import { diffToMarkdown, findingsToMarkdown } from './summary.js';
 
 /** A findings file that cannot be read or is not a findings file. */
@@ -120,6 +120,10 @@ export function formatFindings(summary: FindingsSummary): string[] {
 export interface DiffSummary extends FindingsDiff {
   /** The Markdown summary file the diff was appended to, when `--summary` asked for one. */
   summaryFile: string | null;
+  /** The JUnit XML report, when `--junit` asked for one. */
+  junit: string | null;
+  /** The SARIF log, when `--sarif` asked for one. */
+  sarif: string | null;
   /** Process exit code: 0 no regression, 1 regression. */
   exitCode: 0 | 1;
 }
@@ -133,7 +137,19 @@ export async function compareFindings(args: DiffArgs): Promise<DiffSummary> {
     await mkdir(dirname(summaryFile), { recursive: true });
     await appendFile(summaryFile, diffToMarkdown(diff));
   }
-  return { ...diff, summaryFile, exitCode: diff.regression ? 1 : 0 };
+  let junit: string | null = null;
+  if (args.junit !== undefined) {
+    junit = resolve(args.junit);
+    await mkdir(dirname(junit), { recursive: true });
+    await writeFile(junit, diffToJunit(diff));
+  }
+  let sarif: string | null = null;
+  if (args.sarif !== undefined) {
+    sarif = resolve(args.sarif);
+    await mkdir(dirname(sarif), { recursive: true });
+    await writeFile(sarif, diffToSarif(diff));
+  }
+  return { ...diff, summaryFile, junit, sarif, exitCode: diff.regression ? 1 : 0 };
 }
 
 export { formatDiff };

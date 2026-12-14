@@ -429,6 +429,21 @@ describe('usertwin CLI', () => {
       expect(c.out.join('\n')).not.toContain('::');
       expect(await main(['diff', baselineFile, currentFile, '--annotations', '--json'], capture().io)).toBe(2);
 
+      // --junit and --sarif write the diff for CI test views and code scanning
+      const diffJunit = join(dir, 'diff-reports', 'diff.xml');
+      const diffSarif = join(dir, 'diff-reports', 'diff.sarif');
+      c = capture();
+      expect(await main(['diff', baselineFile, currentFile, '--junit', diffJunit, '--sarif', diffSarif], c.io)).toBe(1);
+      expect(c.out.join('\n')).toContain(`JUnit report: ${diffJunit}`);
+      expect(c.out.join('\n')).toContain(`SARIF log: ${diffSarif}`);
+      expect(await readFile(diffJunit, 'utf8')).toContain('<failure type="COMPLETION"');
+      const diffLog = JSON.parse(await readFile(diffSarif, 'utf8')) as { runs: { results: { baselineState: string }[] }[] };
+      expect(diffLog.runs[0]?.results.some((r) => r.baselineState === 'new')).toBe(true);
+      c = capture();
+      expect(await main(['diff', baselineFile, baselineFile, '--junit', diffJunit, '--json'], c.io)).toBe(0);
+      expect(JSON.parse(c.out.join('\n')) as { junit: string }).toMatchObject({ junit: diffJunit });
+      expect(await readFile(diffJunit, 'utf8')).toContain('failures="0"');
+
       c = capture();
       expect(await main(['diff', currentFile, baselineFile, '--json'], c.io)).toBe(0);
       expect(JSON.parse(c.out.join('\n')) as { regression: boolean; exitCode: number }).toMatchObject({ regression: false, exitCode: 0 });

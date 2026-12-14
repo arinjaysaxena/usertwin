@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
-import { diffToAnnotations, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif } from '../src/junit.js';
+import { diffToAnnotations, diffToJunit, diffToSarif, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif } from '../src/junit.js';
 
 function finding(over: Partial<DiffableFinding>): DiffableFinding {
   return {
@@ -124,5 +124,49 @@ describe('findingsToSarif', () => {
     const log = JSON.parse(findingsToSarif([])) as { runs: { results: unknown[]; tool: { driver: { rules: unknown[] } } }[] };
     expect(log.runs[0]?.results).toEqual([]);
     expect(log.runs[0]?.tool.driver.rules).toEqual([]);
+  });
+});
+
+describe('diff reports', () => {
+  const diff: FindingsDiff = {
+    added: [finding({ id: 'n', severity: 'HIGH', title: 'New <bad>' })],
+    resolved: [finding({ id: 'r', severity: 'MEDIUM', title: 'Gone' })],
+    worse: [{ before: finding({ id: 'w', severity: 'LOW' }), after: finding({ id: 'w', severity: 'HIGH', title: 'Worse one' }) }],
+    improved: [{ before: finding({ id: 'i', severity: 'HIGH' }), after: finding({ id: 'i', severity: 'LOW', title: 'Better' }) }],
+    unchanged: [{ before: finding({ id: 'u', severity: 'LOW' }), after: finding({ id: 'u', severity: 'LOW', title: 'Same' }) }],
+    completion: { baseline: 1, current: 0.5, delta: -0.5 },
+    newHigh: [],
+    regression: true,
+  };
+
+  it('writes failing JUnit cases for completion, new and worse findings and passing cases for the rest', () => {
+    const xml = diffToJunit(diff);
+    expect(xml).toContain('<testsuite name="usertwin-diff" tests="6" failures="3" errors="0" skipped="0">');
+    expect(xml).toContain('<failure type="COMPLETION" message="Completion rate fell">Completion 100% -&gt; 50%</failure>');
+    expect(xml).toContain('name="new [HIGH] New &lt;bad&gt;"');
+    expect(xml).toContain('message="Severity rose LOW -&gt; HIGH: Worse one"');
+    expect(xml).toContain('<testcase classname="usertwin.diff.resolved" name="resolved [MEDIUM] Gone">\n  </testcase>');
+    expect(xml.match(/<failure /g)).toHaveLength(3);
+  });
+
+  it('passes everything for a clean diff', () => {
+    const xml = diffToJunit({ ...diff, added: [], worse: [], regression: false, completion: { baseline: 1, current: 1, delta: 0 } });
+    expect(xml).toContain('failures="0"');
+    expect(xml).not.toContain('<failure');
+  });
+
+  it('writes SARIF results with a baseline state per finding', () => {
+    const log = JSON.parse(diffToSarif(diff)) as { version: string; runs: { results: { baselineState: string; level: string; partialFingerprints: Record<string, string>; message: { text: string } }[] }[] };
+    expect(log.version).toBe('2.1.0');
+    const results = log.runs[0]?.results ?? [];
+    expect(results.map((r) => [r.partialFingerprints['usertwinFindingId/v1'], r.baselineState])).toEqual([
+      ['n', 'new'],
+      ['w', 'updated'],
+      ['r', 'absent'],
+      ['i', 'unchanged'],
+      ['u', 'unchanged'],
+    ]);
+    expect(results[1]?.message.text).toContain('Severity rose from LOW to HIGH.');
+    expect(results[1]?.level).toBe('error');
   });
 });

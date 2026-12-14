@@ -119,6 +119,8 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
       else {
         if (parsed.args.annotations) for (const line of diffToAnnotations(summary)) out(line);
         for (const line of formatDiff(summary)) out(line);
+        if (summary.junit !== null) out(`JUnit report: ${summary.junit}`);
+        if (summary.sarif !== null) out(`SARIF log: ${summary.sarif}`);
         if (summary.summaryFile !== null) out(`Summary appended to: ${summary.summaryFile}`);
       }
       return summary.exitCode;

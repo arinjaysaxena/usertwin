@@ -101,13 +101,18 @@ export function findingsToJunit(findings: readonly DiffableFinding[], failOn: Se
 
 const SARIF_LEVEL: Record<Severity, string> = { HIGH: 'error', MEDIUM: 'warning', LOW: 'note' };
 
-/**
- * The findings as a SARIF 2.1.0 log for code-scanning dashboards. One rule per friction signal kind, one result per
- * finding. A finding lives on a page, not in a source file, so results carry a logical location (the element and URL
- * pattern) instead of a file region, and the finding id is the stable fingerprint across runs.
- */
-export function findingsToSarif(findings: readonly DiffableFinding[]): string {
-  const kinds = [...new Set(findings.map((f) => f.signalKinds[0] ?? 'UNKNOWN'))].sort();
+type BaselineState = 'new' | 'updated' | 'absent' | 'unchanged';
+
+interface SarifEntry {
+  finding: DiffableFinding;
+  /** Set for diff logs: how the finding relates to the baseline run. */
+  baselineState?: BaselineState;
+  /** Extra text after the finding's own description. */
+  note?: string;
+}
+
+function buildSarif(entries: readonly SarifEntry[]): string {
+  const kinds = [...new Set(entries.map((e) => e.finding.signalKinds[0] ?? 'UNKNOWN'))].sort();
   const log = {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
     version: '2.1.0',
@@ -120,20 +125,78 @@ export function findingsToSarif(findings: readonly DiffableFinding[]): string {
             rules: kinds.map((kind) => ({ id: `usertwin/${kind}`, name: kind, shortDescription: { text: `Friction signal ${kind}` } })),
           },
         },
-        results: findings.map((f) => ({
+        results: entries.map(({ finding: f, baselineState, note }) => ({
           ruleId: `usertwin/${f.signalKinds[0] ?? 'UNKNOWN'}`,
           level: SARIF_LEVEL[f.severity],
-          message: { text: `${f.title}. ${describe(f)}` },
+          message: { text: `${f.title}. ${describe(f)}${note === undefined ? '' : ` ${note}`}` },
           locations: [
             {
               logicalLocations: [{ name: f.fingerprint.name, fullyQualifiedName: `${f.fingerprint.urlPattern} > ${f.fingerprint.role} "${f.fingerprint.name}"`, kind: 'element' }],
             },
           ],
           partialFingerprints: { 'usertwinFindingId/v1': f.id },
+          ...(baselineState === undefined ? {} : { baselineState }),
           properties: { severity: f.severity, score: f.score, sessionsAffected: f.sessionsAffected, sessionsTotal: f.sessionsTotal, personas: f.personas, selector: f.fingerprint.selector },
         })),
       },
     ],
   };
   return `${JSON.stringify(log, null, 2)}\n`;
+}
+
+/**
+ * The findings as a SARIF 2.1.0 log for code-scanning dashboards. One rule per friction signal kind, one result per
+ * finding. A finding lives on a page, not in a source file, so results carry a logical location (the element and URL
+ * pattern) instead of a file region, and the finding id is the stable fingerprint across runs.
+ */
+export function findingsToSarif(findings: readonly DiffableFinding[]): string {
+  return buildSarif(findings.map((finding) => ({ finding })));
+}
+
+/**
+ * The regression diff as a SARIF 2.1.0 log: new findings are `new`, escalated ones `updated`, resolved ones `absent`
+ * (so a code-scanning dashboard closes them) and everything else `unchanged`, each with the current severity as level.
+ */
+export function diffToSarif(diff: FindingsDiff): string {
+  return buildSarif([
+    ...diff.added.map((finding): SarifEntry => ({ finding, baselineState: 'new' })),
+    ...diff.worse.map((c): SarifEntry => ({ finding: c.after, baselineState: 'updated', note: `Severity rose from ${c.before.severity} to ${c.after.severity}.` })),
+    ...diff.resolved.map((finding): SarifEntry => ({ finding, baselineState: 'absent' })),
+    ...diff.improved.map((c): SarifEntry => ({ finding: c.after, baselineState: 'unchanged', note: `Severity fell from ${c.before.severity} to ${c.after.severity}.` })),
+    ...diff.unchanged.map((c): SarifEntry => ({ finding: c.after, baselineState: 'unchanged' })),
+  ]);
+}
+
+/**
+ * The regression diff as a JUnit XML report. Failed test cases: a completion rate that fell (when the diff counts it
+ * as a regression), each new finding and each escalated one. Resolved, improved and unchanged findings, and a steady
+ * completion rate, are passing cases, so a green run still lists what was checked.
+ */
+export function diffToJunit(diff: FindingsDiff): string {
+  const pct = (rate: number): string => `${String(Math.round(rate * 100))}%`;
+  const cases: { classname: string; name: string; failure?: { type: string; message: string; body: string } }[] = [];
+  const completionFell = diff.regression && diff.completion.delta < 0;
+  const completionText = `Completion ${pct(diff.completion.baseline)} -> ${pct(diff.completion.current)}`;
+  cases.push({
+    classname: 'usertwin.diff.completion',
+    name: 'completion rate',
+    ...(completionFell ? { failure: { type: 'COMPLETION', message: 'Completion rate fell', body: completionText } } : {}),
+  });
+  for (const f of diff.added) cases.push({ classname: `usertwin.diff.new.${f.severity}`, name: `new [${f.severity}] ${f.title}`, failure: { type: f.severity, message: `New finding: ${f.title}`, body: describe(f) } });
+  for (const c of diff.worse) {
+    const change = `${c.before.severity} -> ${c.after.severity}`;
+    cases.push({ classname: `usertwin.diff.worse.${c.after.severity}`, name: `worse [${change}] ${c.after.title}`, failure: { type: c.after.severity, message: `Severity rose ${change}: ${c.after.title}`, body: describe(c.after) } });
+  }
+  for (const f of diff.resolved) cases.push({ classname: 'usertwin.diff.resolved', name: `resolved [${f.severity}] ${f.title}` });
+  for (const c of diff.improved) cases.push({ classname: 'usertwin.diff.improved', name: `improved [${c.before.severity} -> ${c.after.severity}] ${c.after.title}` });
+  for (const c of diff.unchanged) cases.push({ classname: 'usertwin.diff.unchanged', name: `unchanged [${c.after.severity}] ${c.after.title}` });
+  const failures = cases.filter((c) => c.failure !== undefined).length;
+  const lines = ['<?xml version="1.0" encoding="UTF-8"?>', `<testsuite name="usertwin-diff" tests="${String(cases.length)}" failures="${String(failures)}" errors="0" skipped="0">`];
+  for (const c of cases) {
+    lines.push(`  <testcase classname="${escapeXml(c.classname)}" name="${escapeXml(c.name)}">`);
+    if (c.failure !== undefined) lines.push(`    <failure type="${escapeXml(c.failure.type)}" message="${escapeXml(c.failure.message)}">${escapeXml(c.failure.body)}</failure>`);
+    lines.push('  </testcase>');
+  }
+  lines.push('</testsuite>', '');
+  return lines.join('\n');
 }
