@@ -14,6 +14,7 @@ import {
   type Llm,
 } from '@usertwin/core';
 import { USAGE, parseCli } from './args.js';
+import { diffToAnnotations } from './junit.js';
 import { FindingsReportError, compareFindings, formatDiff, formatFindings, writeFindings } from './findings.js';
 import { compareDesigns, formatCompare } from './compare.js';
 import { formatIssues, exportIssues, type IssuesDeps } from './issues.js';
@@ -116,6 +117,7 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
       const summary = await compareFindings(parsed.args);
       if (parsed.args.json) out(JSON.stringify(summary, null, 2));
       else {
+        if (parsed.args.annotations) for (const line of diffToAnnotations(summary)) out(line);
         for (const line of formatDiff(summary)) out(line);
         if (summary.summaryFile !== null) out(`Summary appended to: ${summary.summaryFile}`);
       }

@@ -419,6 +419,16 @@ describe('usertwin CLI', () => {
       expect(markdown).toContain('**Regression**');
       expect(markdown).toContain('**No regression**');
 
+      // --annotations prints what got worse as workflow commands, and nothing for a clean diff
+      c = capture();
+      expect(await main(['diff', baselineFile, currentFile, '--annotations'], c.io)).toBe(1);
+      expect(c.out[0]).toMatch(/^::error title=UX regression%3A completion rate fell::Completion 100%25 -> 0%25$/);
+      expect(c.out.some((line) => /^::(error|warning|notice) title=New UX /.test(line))).toBe(true);
+      c = capture();
+      expect(await main(['diff', baselineFile, baselineFile, '--annotations'], c.io)).toBe(0);
+      expect(c.out.join('\n')).not.toContain('::');
+      expect(await main(['diff', baselineFile, currentFile, '--annotations', '--json'], capture().io)).toBe(2);
+
       c = capture();
       expect(await main(['diff', currentFile, baselineFile, '--json'], c.io)).toBe(0);
       expect(JSON.parse(c.out.join('\n')) as { regression: boolean; exitCode: number }).toMatchObject({ regression: false, exitCode: 0 });

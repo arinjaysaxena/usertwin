@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { DiffableFinding } from '@usertwin/core';
-import { failsGate, findingsToAnnotations, findingsToJunit } from '../src/junit.js';
+import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
+import { diffToAnnotations, failsGate, findingsToAnnotations, findingsToJunit } from '../src/junit.js';
 
 function finding(over: Partial<DiffableFinding>): DiffableFinding {
   return {
@@ -66,5 +66,38 @@ describe('findingsToAnnotations', () => {
     expect(line).not.toContain('\n');
     expect(line).toContain('title=UX HIGH%3A 100%25 broken%2C%0A%3A%3Aerror%3A%3Ax::');
     expect(line).toContain('button "a%0Ab" on /');
+  });
+});
+
+describe('diffToAnnotations', () => {
+  const none: FindingsDiff = {
+    added: [],
+    resolved: [],
+    worse: [],
+    improved: [],
+    unchanged: [],
+    completion: { baseline: 1, current: 1, delta: 0 },
+    newHigh: [],
+    regression: false,
+  };
+
+  it('annotates new and worse findings by severity and the completion drop, not resolved ones', () => {
+    const lines = diffToAnnotations({
+      ...none,
+      added: [finding({ id: 'n', severity: 'MEDIUM', title: 'New, odd: 50%' })],
+      worse: [{ before: finding({ id: 'w', severity: 'LOW' }), after: finding({ id: 'w', severity: 'HIGH' }) }],
+      resolved: [finding({ id: 'r' })],
+      completion: { baseline: 1, current: 0.5, delta: -0.5 },
+      regression: true,
+    });
+    expect(lines).toEqual([
+      '::error title=UX regression%3A completion rate fell::Completion 100%25 -> 50%25',
+      expect.stringMatching(/^::warning title=New UX MEDIUM%3A New%2C odd%3A 50%25::/),
+      expect.stringMatching(/^::error title=Worse UX LOW -> HIGH%3A Button "Pay" does nothing::.*id w$/),
+    ]);
+  });
+
+  it('is empty when nothing got worse', () => {
+    expect(diffToAnnotations({ ...none, resolved: [finding({})] })).toEqual([]);
   });
 });

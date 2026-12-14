@@ -1,4 +1,4 @@
-import type { DiffableFinding } from '@usertwin/core';
+import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
 
 type Severity = DiffableFinding['severity'];
 
@@ -45,6 +45,28 @@ export function findingsToAnnotations(findings: readonly DiffableFinding[]): str
     const detail = `${where}: ${String(f.sessionsAffected)} of ${String(f.sessionsTotal)} sessions affected (${f.personas.join(', ')}); signals ${f.signalKinds.join(', ')}; id ${f.id}`;
     return `::${ANNOTATION[f.severity]} title=${escapeCommandProperty(`UX ${f.severity}: ${f.title}`)}::${escapeCommandData(detail)}`;
   });
+}
+
+function describe(f: DiffableFinding): string {
+  return `${f.fingerprint.role} "${f.fingerprint.name}" on ${f.fingerprint.urlPattern}: ${String(f.sessionsAffected)} of ${String(f.sessionsTotal)} sessions affected (${f.personas.join(', ')}); signals ${f.signalKinds.join(', ')}; id ${f.id}`;
+}
+
+/**
+ * What got worse between two findings files as GitHub Actions workflow commands: one annotation per new finding
+ * and per escalated finding (HIGH an error, MEDIUM a warning, LOW a notice), plus an error when the completion rate fell.
+ * Resolved and improved findings are not annotated.
+ */
+export function diffToAnnotations(diff: FindingsDiff): string[] {
+  const lines: string[] = [];
+  const pct = (rate: number): string => `${String(Math.round(rate * 100))}%`;
+  if (diff.regression && diff.completion.delta < 0) {
+    lines.push(`::error title=${escapeCommandProperty('UX regression: completion rate fell')}::${escapeCommandData(`Completion ${pct(diff.completion.baseline)} -> ${pct(diff.completion.current)}`)}`);
+  }
+  for (const f of diff.added) lines.push(`::${ANNOTATION[f.severity]} title=${escapeCommandProperty(`New UX ${f.severity}: ${f.title}`)}::${escapeCommandData(describe(f))}`);
+  for (const c of diff.worse) {
+    lines.push(`::${ANNOTATION[c.after.severity]} title=${escapeCommandProperty(`Worse UX ${c.before.severity} -> ${c.after.severity}: ${c.after.title}`)}::${escapeCommandData(describe(c.after))}`);
+  }
+  return lines;
 }
 
 /**

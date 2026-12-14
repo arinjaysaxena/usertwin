@@ -70,3 +70,4 @@ Rules for v1:
 - [x] Show findings as GitHub Actions annotations: `usertwin findings --annotations`
 - [x] Show findings on the GitHub job summary page: `usertwin findings --summary <file>` appends a Markdown table
 - [x] Show the regression diff on the GitHub job summary page: `usertwin diff --summary <file>` appends a Markdown table
+- [x] Show regressions as GitHub Actions annotations: `usertwin diff --annotations`
