@@ -580,6 +580,49 @@ describe('usertwin CLI', () => {
       expect(c.err.join('\n')).toContain('cannot read ignore file');
     });
 
+    it('leaves accepted findings out of the regression diff', async () => {
+      const clean = join(dir, 'clean-diff-ignore');
+      const broken = join(dir, 'broken-diff-ignore');
+      const done = { action: 'done', summary: 'checked out', think_aloud: 'looks fine' } as const;
+      let c = capture();
+      expect(await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--personas', 'novice,skimmer', '--out', clean], { ...c.io, deps: { llm: () => new ScriptedModel([done, done]) } })).toBe(0);
+      c = capture();
+      expect(await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--personas', 'novice,skimmer', '--out', broken], { ...c.io, deps: { llm: () => new ScriptedModel([giveUp, giveUp]) } })).toBe(1);
+      const baselineFile = join(dir, 'diff-ignore-baseline.json');
+      const currentFile = join(dir, 'diff-ignore-current.json');
+      expect(await main(['findings', '--sessions', clean, '--out', baselineFile], capture().io)).toBe(0);
+      expect(await main(['findings', '--sessions', broken, '--out', currentFile], capture().io)).toBe(0);
+      const all = (JSON.parse(await readFile(currentFile, 'utf8')) as { findings: { id: string }[] }).findings;
+      expect(all.length).toBeGreaterThan(0);
+
+      // The completion drop is tolerated here so that only findings decide the exit code.
+      const gone = join(dir, 'no-such-ignore-file');
+      c = capture();
+      expect(await main(['diff', baselineFile, currentFile, '--tolerance', '1', '--json', '--ignore', gone], c.io)).toBe(2);
+      expect(c.err.join('\n')).toContain('cannot read ignore file');
+
+      const ignoreFile = join(dir, 'diff-accepted.txt');
+      await writeFile(ignoreFile, `${all.map((f) => `${f.id}  # accepted`).join('\n')}\nnot-a-finding\n`);
+      c = capture();
+      await main(['diff', baselineFile, currentFile, '--tolerance', '1', '--json'], c.io);
+      const unfiltered = JSON.parse(c.out.join('\n')) as { added: unknown[]; ignored: number };
+      expect(unfiltered.added).toHaveLength(all.length);
+      expect(unfiltered.ignored).toBe(0);
+
+      c = capture();
+      expect(await main(['diff', baselineFile, currentFile, '--tolerance', '1', '--json', '--ignore', ignoreFile], c.io)).toBe(0);
+      const filtered = JSON.parse(c.out.join('\n')) as { added: unknown[]; ignored: number; unmatchedIgnores: string[] };
+      expect(filtered.added).toEqual([]);
+      expect(filtered.ignored).toBe(all.length);
+      expect(filtered.unmatchedIgnores).toEqual(['not-a-finding']);
+
+      c = capture();
+      expect(await main(['diff', baselineFile, currentFile, '--tolerance', '1', '--ignore', ignoreFile], c.io)).toBe(0);
+      const text = c.out.join('\n');
+      expect(text).toContain(`Ignored ${String(all.length)} accepted finding(s)`);
+      expect(text).toContain('1 ignore entry matches no finding: not-a-finding');
+    });
+
     it('exits 2 for a file that is not valid JSON or does not exist', async () => {
       const bad = join(dir, 'bad.json');
       await writeFile(bad, 'nope');

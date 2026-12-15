@@ -118,6 +118,10 @@ export function formatFindings(summary: FindingsSummary): string[] {
 }
 
 export interface DiffSummary extends FindingsDiff {
+  /** Findings dropped from the baseline and the current run because the ignore list accepts them. */
+  ignored: number;
+  /** Ignore-list ids that matched no finding in either run (fixed, or mistyped). */
+  unmatchedIgnores: string[];
   /** The Markdown summary file the diff was appended to, when `--summary` asked for one. */
   summaryFile: string | null;
   /** The JUnit XML report, when `--junit` asked for one. */
@@ -130,7 +134,11 @@ export interface DiffSummary extends FindingsDiff {
 
 export async function compareFindings(args: DiffArgs): Promise<DiffSummary> {
   const [baseline, current] = await Promise.all([loadFindingsReport(resolve(args.baseline)), loadFindingsReport(resolve(args.current))]);
-  const diff = diffFindings(baseline, current, { completionTolerance: args.tolerance });
+  const list = await loadIgnoreList(args.ignore);
+  const before = applyIgnoreList(baseline.findings, list);
+  const after = applyIgnoreList(current.findings, list);
+  const diff = diffFindings({ ...baseline, findings: before.kept }, { ...current, findings: after.kept }, { completionTolerance: args.tolerance });
+  const unmatchedIgnores = before.unmatched.filter((id) => after.unmatched.includes(id));
   let summaryFile: string | null = null;
   if (args.summary !== undefined) {
     summaryFile = resolve(args.summary);
@@ -149,7 +157,7 @@ export async function compareFindings(args: DiffArgs): Promise<DiffSummary> {
     await mkdir(dirname(sarif), { recursive: true });
     await writeFile(sarif, diffToSarif(diff));
   }
-  return { ...diff, summaryFile, junit, sarif, exitCode: diff.regression ? 1 : 0 };
+  return { ...diff, ignored: new Set([...before.ignored, ...after.ignored].map((f) => f.id)).size, unmatchedIgnores, summaryFile, junit, sarif, exitCode: diff.regression ? 1 : 0 };
 }
 
 export { formatDiff };

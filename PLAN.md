@@ -74,3 +74,4 @@ Rules for v1:
 - [x] Show findings in code scanning: `usertwin findings --sarif <file>` writes a SARIF 2.1.0 log
 - [x] Show the regression diff in CI test views and code scanning: `usertwin diff --junit <file>` and `--sarif <file>`
 - [x] Show the replay result in CI test views and job summaries: `usertwin replay --junit <file>` and `--summary <file>`
+- [x] Accept known findings in the regression diff: `usertwin diff --ignore`

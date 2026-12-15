@@ -16,7 +16,7 @@ Usage:
                      [--ignore .usertwinignore] [--junit <file>] [--sarif <file>] [--annotations] [--summary <file>] [--json]
   usertwin issues --repo <owner/name> [--sessions .usertwin/sessions] [--min-severity MEDIUM] [--label usertwin]
                      [--screenshot-base-url <url>] [--ignore .usertwinignore] [--dry-run] [--json]
-  usertwin diff <baseline.json> <current.json> [--tolerance 0] [--annotations] [--summary <file>] [--junit <file>] [--sarif <file>] [--json]
+  usertwin diff <baseline.json> <current.json> [--tolerance 0] [--ignore .usertwinignore] [--annotations] [--summary <file>] [--junit <file>] [--sarif <file>] [--json]
   usertwin compare <urlA> <urlB> --task "<text>" [--task ...] [same options as run; --out defaults to .usertwin/compare]
   usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
                      [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
@@ -138,6 +138,8 @@ export interface DiffArgs {
   current: string;
   /** Completion-rate drop (0..1) tolerated before the diff counts as a regression. */
   tolerance: number;
+  /** Ignore file of accepted finding ids, dropped from both reports before comparing; defaults to `.usertwinignore` when present. */
+  ignore: string | undefined;
   /** Print new and worse findings, and a falling completion rate, as GitHub Actions annotations. */
   annotations: boolean;
   /** Append the diff as a Markdown section to this file (a GitHub job summary). */
@@ -331,6 +333,7 @@ function parseReport(rest: readonly string[]): Parsed {
 function parseDiff(rest: readonly string[]): Parsed {
   const { values, positionals } = strictParse(rest, {
     tolerance: { type: 'string', default: '0' },
+    ignore: { type: 'string' },
     annotations: { type: 'boolean', default: false },
     summary: { type: 'string' },
     junit: { type: 'string' },
@@ -342,7 +345,7 @@ function parseDiff(rest: readonly string[]): Parsed {
   if (values.annotations === true && values.json === true) throw new ConfigError('--annotations and --json cannot be combined.');
   const tolerance = Number(values.tolerance);
   if (!Number.isFinite(tolerance) || tolerance < 0 || tolerance > 1) throw new ConfigError(`--tolerance must be a number from 0 to 1, got "${String(values.tolerance)}"`);
-  return { command: 'diff', args: { baseline, current, tolerance, annotations: values.annotations === true, summary: optionalString(values.summary), junit: optionalString(values.junit), sarif: optionalString(values.sarif), json: values.json === true } };
+  return { command: 'diff', args: { baseline, current, tolerance, ignore: optionalString(values.ignore), annotations: values.annotations === true, summary: optionalString(values.summary), junit: optionalString(values.junit), sarif: optionalString(values.sarif), json: values.json === true } };
 }
 
 /** Parse argv (without the node and script entries). Throws ConfigError for anything the user can fix. */

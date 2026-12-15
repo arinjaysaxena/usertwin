@@ -119,6 +119,8 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
       else {
         if (parsed.args.annotations) for (const line of diffToAnnotations(summary)) out(line);
         for (const line of formatDiff(summary)) out(line);
+        if (summary.ignored > 0) out(`Ignored ${String(summary.ignored)} accepted finding(s)`);
+        if (summary.unmatchedIgnores.length > 0) out(`Warning: ${String(summary.unmatchedIgnores.length)} ignore entr${summary.unmatchedIgnores.length === 1 ? 'y matches' : 'ies match'} no finding: ${summary.unmatchedIgnores.join(', ')}`);
         if (summary.junit !== null) out(`JUnit report: ${summary.junit}`);
         if (summary.sarif !== null) out(`SARIF log: ${summary.sarif}`);
         if (summary.summaryFile !== null) out(`Summary appended to: ${summary.summaryFile}`);
