@@ -84,8 +84,11 @@ describe('parseCli', () => {
     it('parses a session with defaults', () => {
       expect(parseCli(['replay', 'novice-1a2b3c'])).toEqual({
         command: 'replay',
-        args: { session: 'novice-1a2b3c', sessions: '.usertwin/sessions', out: '.usertwin/replays', baseUrl: undefined, headed: false, browser: undefined, storageState: undefined, json: false },
+        args: { session: 'novice-1a2b3c', sessions: '.usertwin/sessions', out: '.usertwin/replays', baseUrl: undefined, headed: false, browser: undefined, storageState: undefined, junit: undefined, summary: undefined, json: false },
       });
+    });
+    it('takes --junit and --summary', () => {
+      expect(parseCli(['replay', 'a.json', '--junit', 'r.xml', '--summary', 's.md'])).toMatchObject({ args: { junit: 'r.xml', summary: 's.md' } });
     });
     it('parses every option', () => {
       const parsed = parseCli(['replay', 'a.json', '--sessions', 's', '--url', 'https://pr-1.dev', '--out', 'o', '--headed', '--json']);

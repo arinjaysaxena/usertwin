@@ -1,4 +1,5 @@
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
+import type { ReplaySummary } from './replay.js';
 
 type Severity = DiffableFinding['severity'];
 
@@ -196,6 +197,31 @@ export function diffToJunit(diff: FindingsDiff): string {
     lines.push(`  <testcase classname="${escapeXml(c.classname)}" name="${escapeXml(c.name)}">`);
     if (c.failure !== undefined) lines.push(`    <failure type="${escapeXml(c.failure.type)}" message="${escapeXml(c.failure.message)}">${escapeXml(c.failure.body)}</failure>`);
     lines.push('  </testcase>');
+  }
+  lines.push('</testsuite>', '');
+  return lines.join('\n');
+}
+
+/**
+ * A replay as a JUnit XML report with one test case: it passes when the recorded session was reproduced
+ * step for step and fails with the divergence point and reason otherwise, so a UX regression test
+ * shows up in CI test views.
+ */
+export function replayToJunit(summary: Pick<ReplaySummary, 'source' | 'replayId' | 'baseUrl' | 'reproduced' | 'steps' | 'matched' | 'divergedAt' | 'reason'>): string {
+  const name = escapeXml(`replay ${summary.replayId.replace(/-replay$/, '')}${summary.baseUrl ? ` against ${summary.baseUrl}` : ''}`);
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuite name="usertwin replay" tests="1" failures="${summary.reproduced ? '0' : '1'}" errors="0" skipped="0">`,
+  ];
+  if (summary.reproduced) {
+    lines.push(`  <testcase classname="usertwin.replay" name="${name}"/>`);
+  } else {
+    const message = `diverged at step ${String(summary.divergedAt ?? 0)} after ${String(summary.matched)}/${String(summary.steps)} matching steps`;
+    lines.push(
+      `  <testcase classname="usertwin.replay" name="${name}">`,
+      `    <failure type="replay-diverged" message="${escapeXml(message)}">${escapeXml(`${message}: ${summary.reason ?? 'unknown reason'} (recording ${summary.source})`)}</failure>`,
+      '  </testcase>',
+    );
   }
   lines.push('</testsuite>', '');
   return lines.join('\n');

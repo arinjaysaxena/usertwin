@@ -342,6 +342,27 @@ describe('usertwin CLI', () => {
       expect(c.out.join('\n')).toContain('Diverged at step 0');
     });
 
+    it('writes a JUnit report and a Markdown summary for a reproduced and a diverged replay', async () => {
+      const id = await recordSession();
+      const junit = join(dir, 'nested', 'replay.xml');
+      const summary = join(dir, 'nested', 'summary.md');
+      const ok = capture();
+      expect(await main(['replay', id, '--sessions', dir, '--out', join(dir, 'r4'), '--junit', junit, '--summary', summary], ok.io)).toBe(0);
+      expect(ok.out.join('\n')).toContain(`JUnit report: ${junit}`);
+      expect(ok.out.join('\n')).toContain(`Summary appended to: ${summary}`);
+      expect(await readFile(junit, 'utf8')).toContain('failures="0"');
+      const bad = capture();
+      const code = await main(['replay', id, '--sessions', dir, '--out', join(dir, 'r5'), '--url', `${server.url}/low-contrast/`, '--junit', junit, '--summary', summary], bad.io);
+      expect(code).toBe(1);
+      const xml = await readFile(junit, 'utf8');
+      expect(xml).toContain('failures="1"');
+      expect(xml).toContain('type="replay-diverged"');
+      const markdown = await readFile(summary, 'utf8');
+      expect(markdown.match(/## usertwin replay/g)).toHaveLength(2);
+      expect(markdown).toContain('**Reproduced** 3 of 3 steps');
+      expect(markdown).toContain('**Diverged** at step 0');
+    });
+
     it('exits 2 when the session does not exist', async () => {
       const c = capture();
       expect(await main(['replay', 'nope', '--sessions', dir], c.io)).toBe(2);

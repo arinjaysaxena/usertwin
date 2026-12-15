@@ -6,7 +6,8 @@ export const USAGE = `usertwin - send synthetic users through your web app and m
 Usage:
   usertwin personas
   usertwin replay <session-id|session.json> [--sessions .usertwin/sessions] [--url <base-url>]
-                     [--out .usertwin/replays] [--browser chromium|firefox|webkit] [--storage-state <file>] [--headed] [--json]
+                     [--out .usertwin/replays] [--browser chromium|firefox|webkit] [--storage-state <file>]
+                     [--junit <file>] [--summary <file>] [--headed] [--json]
   usertwin persona new "<description>" [--id <id>] [--out persona.json] [--model <name>]
                      [--base-url <url>] [--json]
   usertwin persona check <persona.json>... [--json]
@@ -87,6 +88,10 @@ export interface ReplayArgs {
   browser: BrowserName | undefined;
   /** Path of a Playwright storage-state file to start the replay signed in. */
   storageState: string | undefined;
+  /** Write the replay result as a JUnit XML report to this file. */
+  junit: string | undefined;
+  /** Append the replay result as a Markdown section to this file (a GitHub job summary). */
+  summary: string | undefined;
   json: boolean;
 }
 
@@ -188,6 +193,8 @@ function parseReplay(rest: readonly string[]): Parsed {
         headed: { type: 'boolean', default: false },
         browser: { type: 'string' },
         'storage-state': { type: 'string' },
+        junit: { type: 'string' },
+        summary: { type: 'string' },
         json: { type: 'boolean', default: false },
       },
     });
@@ -209,6 +216,8 @@ function parseReplay(rest: readonly string[]): Parsed {
       headed: parsed.values.headed,
       browser: parsed.values.browser === undefined ? undefined : parseBrowserName(parsed.values.browser),
       storageState: parsed.values['storage-state'],
+      junit: optionalString(parsed.values.junit),
+      summary: optionalString(parsed.values.summary),
       json: parsed.values.json,
     },
   };

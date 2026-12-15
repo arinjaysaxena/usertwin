@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
-import { diffToAnnotations, diffToJunit, diffToSarif, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif } from '../src/junit.js';
+import { diffToAnnotations, diffToJunit, diffToSarif, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif, replayToJunit } from '../src/junit.js';
 
 function finding(over: Partial<DiffableFinding>): DiffableFinding {
   return {
@@ -168,5 +168,22 @@ describe('diff reports', () => {
     ]);
     expect(results[1]?.message.text).toContain('Severity rose from LOW to HIGH.');
     expect(results[1]?.level).toBe('error');
+  });
+});
+
+describe('replayToJunit', () => {
+  const base = { source: '/s/a.json', replayId: 'a-replay', baseUrl: undefined, steps: 4, matched: 4, divergedAt: undefined, reason: undefined };
+  it('passes when the session was reproduced', () => {
+    const xml = replayToJunit({ ...base, reproduced: true });
+    expect(xml).toContain('tests="1" failures="0"');
+    expect(xml).toContain('name="replay a"/>');
+    expect(xml).not.toContain('<failure');
+  });
+  it('fails with the step and reason, escaping markup', () => {
+    const xml = replayToJunit({ ...base, reproduced: false, matched: 2, divergedAt: 2, reason: 'no <button> "Pay" & more', baseUrl: 'https://x.dev' });
+    expect(xml).toContain('failures="1"');
+    expect(xml).toContain('against https://x.dev');
+    expect(xml).toContain('diverged at step 2 after 2/4 matching steps');
+    expect(xml).toContain('no &lt;button&gt; &quot;Pay&quot; &amp; more');
   });
 });

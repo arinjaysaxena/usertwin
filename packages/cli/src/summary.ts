@@ -1,4 +1,5 @@
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
+import type { ReplaySummary } from './replay.js';
 
 interface SummaryCounts {
   sessions: number;
@@ -64,5 +65,26 @@ export function diffToMarkdown(diff: FindingsDiff): string {
   }
   lines.push('| Change | Severity | Finding |', '| --- | --- | --- |', ...rows, '');
   if (diff.unchanged.length > 0) lines.push(`${String(diff.unchanged.length)} finding${diff.unchanged.length === 1 ? '' : 's'} unchanged.`, '');
+  return lines.join('\n');
+}
+
+/**
+ * A replay as a Markdown section for a GitHub Actions job summary: reproduced or diverged,
+ * the step counts, and for a divergence the step and the reason.
+ */
+export function replayToMarkdown(summary: Pick<ReplaySummary, 'source' | 'baseUrl' | 'reproduced' | 'steps' | 'matched' | 'divergedAt' | 'reason'>): string {
+  const lines = ['## usertwin replay', ''];
+  const where = summary.baseUrl ? ` against \`${cell(summary.baseUrl)}\`` : '';
+  if (summary.reproduced) {
+    lines.push(`**Reproduced** ${String(summary.steps)} of ${String(summary.steps)} steps${where} without a model.`, '');
+  } else {
+    lines.push(
+      `**Diverged** at step ${String(summary.divergedAt ?? 0)} after ${String(summary.matched)} of ${String(summary.steps)} matching steps${where}.`,
+      '',
+      `Reason: ${cell(summary.reason ?? 'unknown reason')}`,
+      '',
+    );
+  }
+  lines.push(`Recording: \`${cell(summary.source)}\``, '');
   return lines.join('\n');
 }

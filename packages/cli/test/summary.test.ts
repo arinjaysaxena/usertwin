@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
-import { diffToMarkdown, findingsToMarkdown } from '../src/summary.js';
+import { diffToMarkdown, findingsToMarkdown, replayToMarkdown } from '../src/summary.js';
 
 const finding: DiffableFinding = {
   id: 'f-1',
@@ -74,5 +74,20 @@ describe('diffToMarkdown', () => {
     expect(md).toContain('Completion 100% → 100% (0 pts)');
     expect(md).toContain('No findings changed (1 unchanged).');
     expect(md).not.toContain('| Change');
+  });
+});
+
+describe('replayToMarkdown', () => {
+  const base = { source: '/s/a|b.json', baseUrl: undefined, steps: 4, matched: 4, divergedAt: undefined, reason: undefined };
+  it('reports a reproduced session', () => {
+    const md = replayToMarkdown({ ...base, reproduced: true });
+    expect(md).toContain('## usertwin replay');
+    expect(md).toContain('**Reproduced** 4 of 4 steps without a model.');
+    expect(md).toContain('a\\|b.json');
+  });
+  it('reports the divergence step and an escaped reason', () => {
+    const md = replayToMarkdown({ ...base, reproduced: false, matched: 1, divergedAt: 1, reason: 'no <b>x</b> | y', baseUrl: 'https://x.dev' });
+    expect(md).toContain('**Diverged** at step 1 after 1 of 4 matching steps against `https://x.dev`.');
+    expect(md).toContain('Reason: no &lt;b&gt;x&lt;/b&gt; \\| y');
   });
 });
