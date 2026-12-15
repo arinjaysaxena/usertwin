@@ -41,7 +41,8 @@ GitHub's API cannot upload images, so screenshots appear as images only with --s
 address where you publish the sessions directory; otherwise the issue names each screenshot file.
 
 Env: USERTWIN_BASE_URL (default http://localhost:11434/v1), USERTWIN_MODEL, USERTWIN_API_KEY,
-     USERTWIN_MAX_STEPS, USERTWIN_MAX_SESSIONS, USERTWIN_BROWSER (chromium, firefox or webkit),
+     USERTWIN_MAX_STEPS, USERTWIN_MAX_SESSIONS, USERTWIN_LLM_RETRIES (default 3), USERTWIN_LLM_TIMEOUT_MS (default 120000),
+     USERTWIN_BROWSER (chromium, firefox or webkit),
      USERTWIN_BROWSER_PATH (use a system browser; USERTWIN_CHROMIUM_PATH still works for Chromium),
      USERTWIN_PRICE_INPUT and USERTWIN_PRICE_OUTPUT (cost per million tokens, for the estimate)
 
