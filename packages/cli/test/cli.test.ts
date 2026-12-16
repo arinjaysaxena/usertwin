@@ -197,6 +197,56 @@ describe('usertwin CLI', () => {
     expect(c.err.join('\n')).toContain('novice starting');
   });
 
+  it('writes a JUnit report and appends a Markdown summary for a run, creating parent directories', async () => {
+    const junit = join(root, 'nested', 'run.xml');
+    const summary = join(root, 'nested', 'summary.md');
+    for (let i = 0; i < 2; i++) {
+      const c = capture();
+      const code = await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir, '--junit', junit, '--summary', summary], {
+        ...c.io,
+        deps: { llm: () => new ScriptedModel([giveUp]) },
+      });
+      expect(code).toBe(1);
+      expect(c.out.join('\n')).toContain(`JUnit report: ${junit}`);
+      expect(c.out.join('\n')).toContain(`Summary appended to: ${summary}`);
+    }
+    const xml = await readFile(junit, 'utf8');
+    expect(xml).toContain('<testsuite name="usertwin run" tests="1" failures="1"');
+    expect(xml).toContain('type="gave_up"');
+    const markdown = await readFile(summary, 'utf8');
+    expect(markdown.match(/## usertwin run/g)).toHaveLength(2); // appended, not overwritten
+    expect(markdown).toContain('0 of 1 sessions completed');
+  });
+
+  it('puts the report paths in the --json document', async () => {
+    const junit = join(root, 'run.xml');
+    const c = capture();
+    await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir, '--json', '--junit', junit], {
+      ...c.io,
+      deps: { llm: () => new ScriptedModel([giveUp]) },
+    });
+    expect(JSON.parse(c.out.join('\n')) as { junit: string; summaryFile: null }).toMatchObject({ junit, summaryFile: null });
+  });
+
+  it('exits 2 when the report file cannot be written', async () => {
+    const blocker = join(root, 'blocker');
+    await writeFile(blocker, 'a file, not a directory');
+    const c = capture();
+    const code = await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir, '--junit', join(blocker, 'run.xml')], {
+      ...c.io,
+      deps: { llm: () => new ScriptedModel([giveUp]) },
+    });
+    expect(code).toBe(2);
+  });
+
+  it('rejects --junit with --dry-run and on compare, where it would be ignored', async () => {
+    const dry = capture();
+    expect(await main(['run', 'http://x.test', '--task', 't', '--dry-run', '--junit', join(root, 'x.xml')], dry.io)).toBe(2);
+    expect(dry.err.join('\n')).toContain('--dry-run');
+    const compare = capture();
+    expect(await main(['compare', 'http://a.test', 'http://b.test', '--task', 't', '--junit', join(root, 'x.xml')], compare.io)).toBe(2);
+  });
+
   it('respects --max-sessions and says what it skipped', async () => {
     const c = capture();
     await main(['run', `${server.url}/disabled-button/`, '--task', 't', '--out', dir, '--runs', '3', '--max-sessions', '1'], {

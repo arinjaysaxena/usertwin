@@ -72,6 +72,8 @@ describe('runSessions with --storage-state', () => {
       maxTokens: undefined,
       storageState: '/nonexistent/auth-state.json',
       dryRun: false,
+      junit: undefined,
+      summary: undefined,
       overrides: {},
     };
     const launch = (): never => {

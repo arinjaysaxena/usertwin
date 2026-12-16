@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
-import { diffToAnnotations, diffToJunit, diffToSarif, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif, replayToJunit } from '../src/junit.js';
+import { diffToAnnotations, diffToJunit, diffToSarif, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif, replayToJunit, runToJunit } from '../src/junit.js';
 
 function finding(over: Partial<DiffableFinding>): DiffableFinding {
   return {
@@ -185,5 +185,41 @@ describe('replayToJunit', () => {
     expect(xml).toContain('against https://x.dev');
     expect(xml).toContain('diverged at step 2 after 2/4 matching steps');
     expect(xml).toContain('no &lt;button&gt; &quot;Pay&quot; &amp; more');
+  });
+});
+
+describe('runToJunit', () => {
+  const session = (over: Record<string, unknown>) => ({
+    id: 'novice-1',
+    task: 'buy <it>',
+    journey: undefined,
+    persona: 'novice',
+    status: 'done' as const,
+    steps: 4,
+    endReason: undefined,
+    signals: {},
+    ...over,
+  });
+  const run = (sessions: ReturnType<typeof session>[], over: Record<string, unknown> = {}) => ({ url: 'https://shop.test', sessions, skippedForBudget: 0, skippedTasks: 0, ...over });
+
+  it('passes a completed session and fails one that gave up, with the reason and signals', () => {
+    const xml = runToJunit(run([session({}), session({ id: 'skimmer-1', persona: 'skimmer', status: 'gave_up', steps: 7, endReason: 'nothing "works"', signals: { give_up: 1, dead_click: 2 } })]));
+    expect(xml).toContain('<testsuite name="usertwin run" tests="2" failures="1" errors="0" skipped="0">');
+    expect(xml).toContain('<testcase classname="usertwin.run.novice" name="[novice] buy &lt;it&gt; (novice-1)"/>');
+    expect(xml).toContain('<failure type="gave_up" message="gave_up after 7 steps: nothing &quot;works&quot;">');
+    expect(xml).toContain('signals: give_up x1, dead_click x2');
+    expect(xml).toContain('url: https://shop.test');
+  });
+
+  it('adds a failed case when sessions were skipped, so the run is not reported green', () => {
+    const xml = runToJunit(run([session({})], { skippedForBudget: 2, skippedTasks: 1 }));
+    expect(xml).toContain('tests="2" failures="1"');
+    expect(xml).toContain('name="all planned sessions ran"');
+    expect(xml).toContain('2 session(s) skipped by --max-tokens');
+    expect(xml).toContain('1 journey task(s) not run');
+  });
+
+  it('is a valid empty suite when nothing ran', () => {
+    expect(runToJunit(run([]))).toContain('<testsuite name="usertwin run" tests="0" failures="0" errors="0" skipped="0">');
   });
 });

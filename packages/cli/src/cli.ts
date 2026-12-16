@@ -20,7 +20,7 @@ import { compareDesigns, formatCompare } from './compare.js';
 import { formatIssues, exportIssues, type IssuesDeps } from './issues.js';
 import { formatReport, writeReport } from './report.js';
 import { formatReplay, replayRecorded } from './replay.js';
-import { formatSummary, runSessions, type RunDeps } from './run.js';
+import { formatSummary, runSessions, writeRunReports, type RunDeps } from './run.js';
 
 export interface CliIo {
   env?: Env;
@@ -150,8 +150,13 @@ export async function main(argv: readonly string[], io: CliIo = {}): Promise<num
       ...io.deps,
       onProgress: io.deps?.onProgress ?? progressSink,
     });
-    if (args.json) out(JSON.stringify(summary, null, 2));
-    else for (const line of formatSummary(summary)) out(line);
+    const files = await writeRunReports(summary, args);
+    if (args.json) out(JSON.stringify({ ...summary, ...files }, null, 2));
+    else {
+      for (const line of formatSummary(summary)) out(line);
+      if (files.junit !== null) out(`JUnit report: ${files.junit}`);
+      if (files.summaryFile !== null) out(`Summary appended to: ${files.summaryFile}`);
+    }
     if (!summary.dryRun && summary.sessions.length > 0) {
       // The report is a convenience: a missing viewer build must not change the run's exit code.
       try {

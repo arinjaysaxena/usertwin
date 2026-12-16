@@ -1,5 +1,6 @@
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
 import type { ReplaySummary } from './replay.js';
+import type { RunSummary } from './run.js';
 
 type Severity = DiffableFinding['severity'];
 
@@ -220,6 +221,59 @@ export function replayToJunit(summary: Pick<ReplaySummary, 'source' | 'replayId'
     lines.push(
       `  <testcase classname="usertwin.replay" name="${name}">`,
       `    <failure type="replay-diverged" message="${escapeXml(message)}">${escapeXml(`${message}: ${summary.reason ?? 'unknown reason'} (recording ${summary.source})`)}</failure>`,
+      '  </testcase>',
+    );
+  }
+  lines.push('</testsuite>', '');
+  return lines.join('\n');
+}
+
+/** What a run report needs from the run: the sessions and whether the run was cut short. */
+export type RunReportInput = Pick<RunSummary, 'url' | 'sessions' | 'skippedForBudget' | 'skippedTasks'>;
+
+/**
+ * A run as a JUnit XML report, one test case per session: it passes when the persona completed the task and fails with
+ * the end state, the reason and the friction signals otherwise. A run cut short by `--max-tokens` or by a failed journey
+ * task adds one more failed case, because the exit code is 1 then too and the missing sessions would otherwise vanish.
+ */
+export function runToJunit(summary: RunReportInput): string {
+  const cases: { classname: string; name: string; failure?: { type: string; message: string; body: string } }[] = [];
+  for (const s of summary.sessions) {
+    const name = `[${s.persona}] ${s.task} (${s.id})`;
+    if (s.status === 'done') {
+      cases.push({ classname: `usertwin.run.${s.persona}`, name });
+      continue;
+    }
+    const signals = Object.entries(s.signals).map(([kind, n]) => `${kind} x${String(n)}`);
+    const body = [
+      `session: ${s.id}`,
+      `url: ${summary.url}`,
+      `persona: ${s.persona}`,
+      `task: ${s.task}`,
+      `status: ${s.status} after ${String(s.steps)} steps`,
+      ...(s.endReason === undefined ? [] : [`reason: ${s.endReason}`]),
+      ...(signals.length === 0 ? [] : [`signals: ${signals.join(', ')}`]),
+    ].join('\n');
+    cases.push({ classname: `usertwin.run.${s.persona}`, name, failure: { type: s.status, message: `${s.status} after ${String(s.steps)} steps${s.endReason === undefined ? '' : `: ${s.endReason}`}`, body } });
+  }
+  const notRun = summary.skippedForBudget + summary.skippedTasks;
+  if (notRun > 0) {
+    const parts = [
+      ...(summary.skippedForBudget > 0 ? [`${String(summary.skippedForBudget)} session(s) skipped by --max-tokens`] : []),
+      ...(summary.skippedTasks > 0 ? [`${String(summary.skippedTasks)} journey task(s) not run after an earlier task was not completed or --max-tokens was reached`] : []),
+    ];
+    cases.push({ classname: 'usertwin.run', name: 'all planned sessions ran', failure: { type: 'incomplete-run', message: 'The run did not cover every planned session', body: parts.join('\n') } });
+  }
+  const failures = cases.filter((c) => c.failure !== undefined).length;
+  const lines = ['<?xml version="1.0" encoding="UTF-8"?>', `<testsuite name="usertwin run" tests="${String(cases.length)}" failures="${String(failures)}" errors="0" skipped="0">`];
+  for (const c of cases) {
+    if (c.failure === undefined) {
+      lines.push(`  <testcase classname="${escapeXml(c.classname)}" name="${escapeXml(c.name)}"/>`);
+      continue;
+    }
+    lines.push(
+      `  <testcase classname="${escapeXml(c.classname)}" name="${escapeXml(c.name)}">`,
+      `    <failure type="${escapeXml(c.failure.type)}" message="${escapeXml(c.failure.message)}">${escapeXml(c.failure.body)}</failure>`,
       '  </testcase>',
     );
   }

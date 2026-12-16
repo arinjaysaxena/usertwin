@@ -1,5 +1,6 @@
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
 import type { ReplaySummary } from './replay.js';
+import type { RunReportInput } from './junit.js';
 
 interface SummaryCounts {
   sessions: number;
@@ -86,5 +87,30 @@ export function replayToMarkdown(summary: Pick<ReplaySummary, 'source' | 'baseUr
     );
   }
   lines.push(`Recording: \`${cell(summary.source)}\``, '');
+  return lines.join('\n');
+}
+
+const STATUS_LABEL: Record<string, string> = { done: 'Completed', gave_up: 'Gave up', budget: 'Out of steps', agent_error: 'Agent error' };
+
+/**
+ * A run as a Markdown section for a GitHub Actions job summary: the headline counts, one table row per session with its
+ * outcome and friction signals, and a note when the run was cut short.
+ */
+export function runToMarkdown(summary: RunReportInput): string {
+  const { sessions } = summary;
+  const completed = sessions.filter((s) => s.status === 'done').length;
+  const lines = ['## usertwin run', '', `${String(completed)} of ${String(sessions.length)} sessions completed on \`${cell(summary.url)}\``, ''];
+  if (sessions.length > 0) {
+    lines.push('| Persona | Task | Result | Steps | Signals | Reason |', '| --- | --- | --- | --- | --- | --- |');
+    for (const s of sessions) {
+      const signals = Object.entries(s.signals)
+        .map(([kind, n]) => `${kind} x${String(n)}`)
+        .join(', ');
+      lines.push(`| ${cell(s.persona)} | ${cell(s.task)} | ${STATUS_LABEL[s.status] ?? s.status} | ${String(s.steps)} | ${cell(signals)} | ${cell(s.endReason ?? '')} |`);
+    }
+    lines.push('');
+  }
+  if (summary.skippedForBudget > 0) lines.push(`${String(summary.skippedForBudget)} session${summary.skippedForBudget === 1 ? '' : 's'} skipped by \`--max-tokens\`.`, '');
+  if (summary.skippedTasks > 0) lines.push(`${String(summary.skippedTasks)} journey task${summary.skippedTasks === 1 ? '' : 's'} not run after an earlier task was not completed or \`--max-tokens\` was reached.`, '');
   return lines.join('\n');
 }

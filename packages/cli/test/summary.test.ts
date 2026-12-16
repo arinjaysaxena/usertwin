@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
-import { diffToMarkdown, findingsToMarkdown, replayToMarkdown } from '../src/summary.js';
+import { diffToMarkdown, findingsToMarkdown, replayToMarkdown, runToMarkdown } from '../src/summary.js';
 
 const finding: DiffableFinding = {
   id: 'f-1',
@@ -89,5 +89,38 @@ describe('replayToMarkdown', () => {
     const md = replayToMarkdown({ ...base, reproduced: false, matched: 1, divergedAt: 1, reason: 'no <b>x</b> | y', baseUrl: 'https://x.dev' });
     expect(md).toContain('**Diverged** at step 1 after 1 of 4 matching steps against `https://x.dev`.');
     expect(md).toContain('Reason: no &lt;b&gt;x&lt;/b&gt; \\| y');
+  });
+});
+
+describe('runToMarkdown', () => {
+  const session = (over: Record<string, unknown>) => ({
+    id: 's-1',
+    task: 'sign up',
+    journey: undefined,
+    persona: 'novice',
+    status: 'done' as const,
+    steps: 5,
+    endReason: undefined,
+    signals: {},
+    ...over,
+  });
+
+  it('writes the headline and one row per session with its outcome, escaping table characters', () => {
+    const md = runToMarkdown({
+      url: 'https://shop.test',
+      sessions: [session({}), session({ persona: 'skimmer', task: 'a | b', status: 'gave_up', steps: 9, endReason: 'stuck <here>', signals: { rage_click: 3 } })],
+      skippedForBudget: 0,
+      skippedTasks: 0,
+    });
+    expect(md).toContain('## usertwin run');
+    expect(md).toContain('1 of 2 sessions completed on `https://shop.test`');
+    expect(md).toContain('| novice | sign up | Completed | 5 |  |  |');
+    expect(md).toContain('| skimmer | a \\| b | Gave up | 9 | rage_click x3 | stuck &lt;here&gt; |');
+  });
+
+  it('notes sessions and journey tasks that did not run', () => {
+    const md = runToMarkdown({ url: 'https://shop.test', sessions: [session({})], skippedForBudget: 1, skippedTasks: 2 });
+    expect(md).toContain('1 session skipped by `--max-tokens`.');
+    expect(md).toContain('2 journey tasks not run');
   });
 });

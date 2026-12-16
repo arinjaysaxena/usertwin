@@ -21,6 +21,7 @@ Usage:
   usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
                      [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
                      [--max-tokens <n>] [--concurrency <n>] [--storage-state <file>] [--dry-run]
+                     [--junit <file>] [--summary <file>]
                      [--model <name>] [--base-url <url>] [--browser chromium|firefox|webkit] [--headed] [--json]
 
 'compare' runs the same personas and tasks on two designs, one after the other, and sets completion, steps,
@@ -69,10 +70,14 @@ export interface RunArgs {
   storageState: string | undefined;
   /** Print the plan and cost estimate, then exit without launching a browser. */
   dryRun: boolean;
+  /** Write the run's sessions as a JUnit XML report to this file (`run` only). */
+  junit: string | undefined;
+  /** Append the run as a Markdown section to this file, e.g. a GitHub job summary (`run` only). */
+  summary: string | undefined;
   overrides: { maxSteps?: string; maxSessions?: string; model?: string; baseUrl?: string };
 }
 
-export interface CompareArgs extends Omit<RunArgs, 'url'> {
+export interface CompareArgs extends Omit<RunArgs, 'url' | 'junit' | 'summary'> {
   /** The two start URLs: the first is design A, the second design B. */
   urlA: string;
   urlB: string;
@@ -375,6 +380,7 @@ function parseCompare(rest: readonly string[]): Parsed {
 
 /** The options `run` and `compare` share. `urls` are the start URLs, `count` of them. */
 function parseRunLike(rest: readonly string[], count: 1 | 2, defaultOut: string): { urls: string[]; args: Omit<RunArgs, 'url'> } {
+  const reports = count === 1; // `run` writes CI reports; `compare` has its own comparison file
   let parsed;
   try {
     parsed = parseArgs({
@@ -398,12 +404,18 @@ function parseRunLike(rest: readonly string[], count: 1 | 2, defaultOut: string)
         concurrency: { type: 'string', default: '1' },
         'dry-run': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
+        ...(reports ? { junit: { type: 'string' as const }, summary: { type: 'string' as const } } : {}),
       },
     });
   } catch (e) {
     throw new ConfigError(e instanceof Error ? e.message : String(e));
   }
   const { values, positionals } = parsed;
+  const junit = optionalString(values.junit);
+  const summary = optionalString(values.summary);
+  if (values['dry-run'] && (junit !== undefined || summary !== undefined)) {
+    throw new ConfigError('--junit and --summary report recorded sessions; a --dry-run records none.');
+  }
   if (positionals.length !== count) {
     throw new ConfigError(count === 1 ? 'A start URL (http:// or https://) is required.' : 'compare needs exactly two start URLs: usertwin compare <urlA> <urlB> --task "...".');
   }
@@ -437,6 +449,8 @@ function parseRunLike(rest: readonly string[], count: 1 | 2, defaultOut: string)
       maxTokens: values['max-tokens'] === undefined ? undefined : positiveInt('--max-tokens', values['max-tokens']),
       storageState: values['storage-state'],
       dryRun: values['dry-run'],
+      junit,
+      summary,
       overrides,
     },
   };

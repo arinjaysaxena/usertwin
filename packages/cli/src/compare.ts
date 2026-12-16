@@ -66,7 +66,7 @@ function median(values: number[]): number {
 
 function runArgsFor(args: CompareArgs, side: Side): RunArgs {
   const { urlA, urlB, ...rest } = args;
-  return { ...rest, url: side === 'A' ? urlA : urlB, out: join(resolve(args.out), side.toLowerCase(), 'sessions') };
+  return { ...rest, junit: undefined, summary: undefined, url: side === 'A' ? urlA : urlB, out: join(resolve(args.out), side.toLowerCase(), 'sessions') };
 }
 
 async function runSide(args: CompareArgs, side: Side, env: Env, deps: RunDeps): Promise<{ run: RunSummary; dir: string }> {

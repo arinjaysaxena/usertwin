@@ -76,3 +76,4 @@ Rules for v1:
 - [x] Show the replay result in CI test views and job summaries: `usertwin replay --junit <file>` and `--summary <file>`
 - [x] Accept known findings in the regression diff: `usertwin diff --ignore`
 - [x] Survive flaky model endpoints: per-request timeout and retries with backoff for network errors, 408/425/429 and 5xx (`USERTWIN_LLM_RETRIES`, `USERTWIN_LLM_TIMEOUT_MS`)
+- [x] Show a run in CI test views and job summaries: `usertwin run --junit <file>` and `--summary <file>`

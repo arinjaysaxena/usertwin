@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import type { Browser } from 'playwright';
 import {
   countSignals,
@@ -17,6 +18,8 @@ import {
   type SignalKind,
 } from '@usertwin/core';
 import type { RunArgs } from './args.js';
+import { runToJunit } from './junit.js';
+import { runToMarkdown } from './summary.js';
 import { estimateRun, formatEstimate, formatTokens, meterLlm, priceFromEnv, type Estimate } from './budget.js';
 
 export interface SessionSummary {
@@ -186,6 +189,32 @@ export async function runSessions(args: RunArgs, env: Env, deps: RunDeps = {}): 
     dryRun: false,
     exitCode: completed === sessions.length && sessions.length > 0 && skippedForBudget === 0 && skippedTasks === 0 ? 0 : 1,
   };
+}
+
+/** The files `run --junit` and `--summary` wrote, as absolute paths; null when not asked for. */
+export interface RunReportFiles {
+  junit: string | null;
+  summaryFile: string | null;
+}
+
+/**
+ * Write the CI reports a run asked for: a JUnit XML file (overwritten) and a Markdown section appended to a summary
+ * file such as `$GITHUB_STEP_SUMMARY`. Parent directories are created. A dry run has nothing to report.
+ */
+export async function writeRunReports(summary: RunSummary, args: Pick<RunArgs, 'junit' | 'summary'>): Promise<RunReportFiles> {
+  const files: RunReportFiles = { junit: null, summaryFile: null };
+  if (summary.dryRun) return files;
+  if (args.junit !== undefined) {
+    files.junit = resolve(args.junit);
+    await mkdir(dirname(files.junit), { recursive: true });
+    await writeFile(files.junit, runToJunit(summary));
+  }
+  if (args.summary !== undefined) {
+    files.summaryFile = resolve(args.summary);
+    await mkdir(dirname(files.summaryFile), { recursive: true });
+    await appendFile(files.summaryFile, runToMarkdown(summary));
+  }
+  return files;
 }
 
 /** Human-readable summary, one line per session. */
