@@ -66,6 +66,16 @@ describe('parseCli compare', () => {
     expect(() => parseCli(['compare', 'http://a.test', 'http://b.test'])).toThrow(/--task/);
   });
 
+  it('takes --summary and --fail-if-worse, and refuses what only run supports', () => {
+    const parsed = parseCli(['compare', 'http://a.test', 'http://b.test', '--task', 't', '--summary', 'out/summary.md', '--fail-if-worse']);
+    expect(parsed.command === 'compare' && [parsed.args.summary, parsed.args.failIfWorse]).toEqual(['out/summary.md', true]);
+    const plain = parseCli(['compare', 'http://a.test', 'http://b.test', '--task', 't']);
+    expect(plain.command === 'compare' && [plain.args.summary, plain.args.failIfWorse]).toEqual([undefined, false]);
+    expect(() => parseCli(['compare', 'http://a.test', 'http://b.test', '--task', 't', '--junit', 'x.xml'])).toThrow(ConfigError);
+    expect(() => parseCli(['run', 'http://a.test', '--task', 't', '--fail-if-worse'])).toThrow(ConfigError);
+    expect(() => parseCli(['compare', 'http://a.test', 'http://b.test', '--task', 't', '--summary', 's.md', '--dry-run'])).toThrow(/--dry-run/);
+  });
+
   it('leaves run unchanged: one URL, the old default output', () => {
     const parsed = parseCli(['run', 'http://a.test', '--task', 't']);
     expect(parsed.command === 'run' && parsed.args.out).toBe('.usertwin/sessions');
@@ -136,6 +146,61 @@ describe('usertwin compare', () => {
     });
     expect(code).toBe(0);
     expect(c.out.join('\n')).toMatch(/Tie:|is better:/);
+  });
+
+  it('appends the comparison to the --summary file as Markdown', async () => {
+    const c = capture();
+    const summaryFile = join(root, 'ci', 'summary.md');
+    const model = new ScriptedModel([done, giveUp]);
+    await main(['compare', `${server.url}/disabled-button/`, `${server.url}/disabled-button/`, '--task', 'order', '--out', root, '--summary', summaryFile], {
+      ...c.io,
+      deps: { llm: () => model },
+    });
+    const md = await readFile(summaryFile, 'utf8');
+    expect(md).toContain('## usertwin compare');
+    expect(md).toContain('**A is better**: A completed 100% of sessions against 0%');
+    expect(md).toContain('| A | `' + server.url + '/disabled-button/` | 1 of 1 (100%) |');
+    expect(md).toContain('| B | `' + server.url + '/disabled-button/` | 0 of 1 (0%) |');
+    expect(c.out.join('\n')).toContain(`Summary appended to: ${summaryFile}`);
+    const saved = JSON.parse(await readFile(join(root, 'compare.json'), 'utf8')) as { summaryFile: string };
+    expect(saved.summaryFile).toBe(summaryFile);
+  });
+
+  it('--fail-if-worse reports the gate when the baseline did better, and not when the candidate did', async () => {
+    const worse = capture();
+    let scripted = new ScriptedModel([done, giveUp]);
+    const aWins = await main(['compare', `${server.url}/disabled-button/`, `${server.url}/disabled-button/`, '--task', 'order', '--out', join(root, 'x'), '--fail-if-worse', '--json'], {
+      ...worse.io,
+      deps: { llm: () => scripted },
+    });
+    expect(aWins).toBe(1);
+    expect((JSON.parse(worse.out.join('\n')) as { gateFailed: boolean }).gateFailed).toBe(true);
+
+    const better = capture();
+    scripted = new ScriptedModel([giveUp, done]);
+    await main(['compare', `${server.url}/disabled-button/`, `${server.url}/disabled-button/`, '--task', 'order', '--out', join(root, 'y'), '--fail-if-worse'], {
+      ...better.io,
+      deps: { llm: () => scripted },
+    });
+    expect(better.out.join('\n')).not.toContain('Failing: --fail-if-worse');
+
+    const plain = capture();
+    scripted = new ScriptedModel([done, giveUp]);
+    await main(['compare', `${server.url}/disabled-button/`, `${server.url}/disabled-button/`, '--task', 'order', '--out', join(root, 'z')], {
+      ...plain.io,
+      deps: { llm: () => scripted },
+    });
+    expect(plain.out.join('\n')).not.toContain('Failing: --fail-if-worse');
+  });
+
+  it('prints why --fail-if-worse failed in plain text', async () => {
+    const c = capture();
+    const scripted = new ScriptedModel([done, giveUp]);
+    await main(['compare', `${server.url}/disabled-button/`, `${server.url}/disabled-button/`, '--task', 'order', '--out', root, '--fail-if-worse'], {
+      ...c.io,
+      deps: { llm: () => scripted },
+    });
+    expect(c.out.join('\n')).toContain('Failing: --fail-if-worse and A, the baseline, did better than B, the candidate.');
   });
 
   it('plans both designs with --dry-run and runs nothing', async () => {

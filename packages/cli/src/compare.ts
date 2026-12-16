@@ -1,9 +1,10 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { buildFindingsReport, diffFindings, loadSessions, type DiffableFinding, type Env } from '@usertwin/core';
 import type { CompareArgs, RunArgs } from './args.js';
 import { writeReport } from './report.js';
 import { runSessions, type RunDeps, type RunSummary } from './run.js';
+import { compareToMarkdown } from './summary.js';
 
 export type Side = 'A' | 'B';
 
@@ -50,7 +51,11 @@ export interface CompareSummary {
   reason: string;
   /** Where compare.json was written; undefined for a dry run. */
   file: string | undefined;
-  /** Process exit code: 0 every session on both sides completed, 1 otherwise. */
+  /** True when `--fail-if-worse` was given and design A, the baseline, did better than design B. */
+  gateFailed: boolean;
+  /** The job-summary file the Markdown comparison was appended to; null when none was asked for. */
+  summaryFile: string | null;
+  /** Process exit code: 0 every session on both sides completed, 1 otherwise or when the gate failed. */
   exitCode: 0 | 1;
 }
 
@@ -156,8 +161,11 @@ export async function compareDesigns(args: CompareArgs, env: Env, deps: RunDeps 
     leader,
     reason,
     file: undefined,
-    exitCode: first.run.exitCode === 0 && second.run.exitCode === 0 ? 0 : 1,
+    gateFailed: !dryRun && args.failIfWorse && leader === 'A',
+    summaryFile: null,
+    exitCode: 0,
   };
+  summary.exitCode = first.run.exitCode === 0 && second.run.exitCode === 0 && !summary.gateFailed ? 0 : 1;
   if (dryRun) return summary;
   for (const [side, report] of [
     [sa.result, sa.findings],
@@ -176,6 +184,11 @@ export async function compareDesigns(args: CompareArgs, env: Env, deps: RunDeps 
   }
   const file = join(out, 'compare.json');
   summary.file = file;
+  if (args.summary !== undefined) {
+    summary.summaryFile = resolve(args.summary);
+    await mkdir(dirname(summary.summaryFile), { recursive: true });
+    await appendFile(summary.summaryFile, compareToMarkdown(summary));
+  }
   await writeFile(file, `${JSON.stringify({ ...summary, a: { ...summary.a, run: undefined }, b: { ...summary.b, run: undefined } }, null, 2)}\n`);
   return summary;
 }
@@ -209,6 +222,8 @@ export function formatCompare(summary: CompareSummary): string[] {
   section('Worse on B', summary.worseOnB.map((p) => `${p.a.severity} on A, ${p.b.severity} on B  ${p.b.title}`));
   section('On both, same severity', summary.sharedSame.map((p) => `${p.a.severity.padEnd(6)} ${p.a.title}`));
   lines.push('', summary.leader === 'tie' ? `Tie: ${summary.reason}` : `${summary.leader} is better: ${summary.reason}`);
+  if (summary.gateFailed) lines.push('Failing: --fail-if-worse and A, the baseline, did better than B, the candidate.');
   if (summary.file) lines.push(`Comparison: ${summary.file}`, `Findings: ${a.findingsFile}, ${b.findingsFile}`);
+  if (summary.summaryFile) lines.push(`Summary appended to: ${summary.summaryFile}`);
   return lines;
 }

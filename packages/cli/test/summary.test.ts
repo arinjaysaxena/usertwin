@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
-import { diffToMarkdown, findingsToMarkdown, replayToMarkdown, runToMarkdown } from '../src/summary.js';
+import { compareToMarkdown, diffToMarkdown, findingsToMarkdown, replayToMarkdown, runToMarkdown } from '../src/summary.js';
+import type { SideResult } from '../src/compare.js';
 
 const finding: DiffableFinding = {
   id: 'f-1',
@@ -122,5 +123,64 @@ describe('runToMarkdown', () => {
     const md = runToMarkdown({ url: 'https://shop.test', sessions: [session({})], skippedForBudget: 1, skippedTasks: 2 });
     expect(md).toContain('1 session skipped by `--max-tokens`.');
     expect(md).toContain('2 journey tasks not run');
+  });
+});
+
+describe('compareToMarkdown', () => {
+  const side = (over: Partial<SideResult>): SideResult => ({
+    side: 'A',
+    url: 'http://a.test',
+    sessionsDir: '/s',
+    findingsFile: '/f',
+    run: {} as SideResult['run'],
+    sessions: 4,
+    completed: 3,
+    completionRate: 0.75,
+    medianSteps: 6,
+    signals: { DEAD_CLICK: 2 },
+    findings: { HIGH: 1, MEDIUM: 0, LOW: 2 },
+    ...over,
+  });
+  const base = {
+    a: side({}),
+    b: side({ side: 'B', url: 'http://b.test', completed: 4, completionRate: 1, medianSteps: 4, signals: { RAGE_CLICK: 1 }, findings: { HIGH: 0, MEDIUM: 1, LOW: 0 } }),
+    leader: 'B' as const,
+    reason: 'B completed 100% of sessions against 75%',
+    tasks: ['order'],
+    onlyA: [],
+    onlyB: [],
+    worseOnA: [],
+    worseOnB: [],
+    sharedSame: [],
+  };
+
+  it('writes the verdict, one row per design and the friction signals of both', () => {
+    const md = compareToMarkdown(base);
+    expect(md).toContain('## usertwin compare');
+    expect(md).toContain('**B is better**: B completed 100% of sessions against 75%');
+    expect(md).toContain('| A | `http://a.test` | 3 of 4 (75%) | 6 | 1 | 0 | 2 |');
+    expect(md).toContain('| B | `http://b.test` | 4 of 4 (100%) | 4 | 0 | 1 | 0 |');
+    expect(md).toContain('| DEAD_CLICK | 2 | 0 |');
+    expect(md).toContain('| RAGE_CLICK | 0 | 1 |');
+    expect(md).toContain('No findings differ (0 on both designs).');
+  });
+
+  it('lists the findings that differ, escaped, and counts the ones on both designs', () => {
+    const md = compareToMarkdown({
+      ...base,
+      leader: 'tie',
+      reason: 'level',
+      onlyA: [finding],
+      onlyB: [{ ...finding, id: 'f-2', title: 'Other <b>' }],
+      worseOnA: [{ a: finding, b: { ...finding, severity: 'LOW' } }],
+      worseOnB: [{ a: { ...finding, severity: 'LOW' }, b: finding }],
+      sharedSame: [{ a: finding, b: finding }],
+    });
+    expect(md).toContain('**Tie**: level');
+    expect(md).toContain('| Only on A | HIGH | Button "Pay \\| now" does nothing |');
+    expect(md).toContain('| Only on B | HIGH | Other &lt;b&gt; |');
+    expect(md).toContain('| Worse on A | HIGH on A, LOW on B | Button "Pay \\| now" does nothing |');
+    expect(md).toContain('| Worse on B | LOW on A, HIGH on B | Button "Pay \\| now" does nothing |');
+    expect(md).toContain('1 finding on both designs at the same severity.');
   });
 });

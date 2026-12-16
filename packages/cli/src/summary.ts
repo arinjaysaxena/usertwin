@@ -1,6 +1,7 @@
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
 import type { ReplaySummary } from './replay.js';
 import type { RunReportInput } from './junit.js';
+import type { CompareSummary, SideResult } from './compare.js';
 
 interface SummaryCounts {
   sessions: number;
@@ -112,5 +113,35 @@ export function runToMarkdown(summary: RunReportInput): string {
   }
   if (summary.skippedForBudget > 0) lines.push(`${String(summary.skippedForBudget)} session${summary.skippedForBudget === 1 ? '' : 's'} skipped by \`--max-tokens\`.`, '');
   if (summary.skippedTasks > 0) lines.push(`${String(summary.skippedTasks)} journey task${summary.skippedTasks === 1 ? '' : 's'} not run after an earlier task was not completed or \`--max-tokens\` was reached.`, '');
+  return lines.join('\n');
+}
+
+/**
+ * An A/B comparison as a Markdown section for a GitHub Actions job summary: the verdict, one row per design with
+ * completion, steps and findings, the friction signals of both, and a table row per finding that differs.
+ */
+export function compareToMarkdown(summary: Pick<CompareSummary, 'a' | 'b' | 'leader' | 'reason' | 'tasks' | 'onlyA' | 'onlyB' | 'worseOnA' | 'worseOnB' | 'sharedSame'>): string {
+  const { a, b } = summary;
+  const lines = ['## usertwin compare', '', summary.leader === 'tie' ? `**Tie**: ${cell(summary.reason)}` : `**${summary.leader} is better**: ${cell(summary.reason)}`, ''];
+  const row = (r: SideResult): string => `| ${r.side} | \`${cell(r.url)}\` | ${String(r.completed)} of ${String(r.sessions)} (${pct(r.completionRate)}) | ${String(r.medianSteps)} | ${String(r.findings.HIGH)} | ${String(r.findings.MEDIUM)} | ${String(r.findings.LOW)} |`;
+  lines.push('| Design | URL | Completed | Median steps | HIGH | MEDIUM | LOW |', '| --- | --- | --- | --- | --- | --- | --- |', row(a), row(b), '');
+  const kinds = [...new Set([...Object.keys(a.signals), ...Object.keys(b.signals)])].sort();
+  if (kinds.length > 0) {
+    lines.push('| Friction signal | A | B |', '| --- | --- | --- |');
+    for (const kind of kinds) lines.push(`| ${cell(kind)} | ${String(a.signals[kind] ?? 0)} | ${String(b.signals[kind] ?? 0)} |`);
+    lines.push('');
+  }
+  const byScore = (x: DiffableFinding, y: DiffableFinding): number => y.score - x.score || x.id.localeCompare(y.id);
+  const rows: string[] = [];
+  for (const f of [...summary.onlyA].sort(byScore)) rows.push(`| Only on A | ${f.severity} | ${cell(f.title)} |`);
+  for (const f of [...summary.onlyB].sort(byScore)) rows.push(`| Only on B | ${f.severity} | ${cell(f.title)} |`);
+  for (const p of summary.worseOnA) rows.push(`| Worse on A | ${p.a.severity} on A, ${p.b.severity} on B | ${cell(p.a.title)} |`);
+  for (const p of summary.worseOnB) rows.push(`| Worse on B | ${p.a.severity} on A, ${p.b.severity} on B | ${cell(p.b.title)} |`);
+  if (rows.length === 0) {
+    lines.push(`No findings differ (${String(summary.sharedSame.length)} on both designs).`, '');
+    return lines.join('\n');
+  }
+  lines.push('| Where | Severity | Finding |', '| --- | --- | --- |', ...rows, '');
+  if (summary.sharedSame.length > 0) lines.push(`${String(summary.sharedSame.length)} finding${summary.sharedSame.length === 1 ? '' : 's'} on both designs at the same severity.`, '');
   return lines.join('\n');
 }
