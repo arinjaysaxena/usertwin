@@ -86,6 +86,8 @@ Chromium throttles the network through the DevTools protocol; Firefox and WebKit
 
 Personas change the viewport, touch input, network throttling, how blurry the screenshot is, and the step budget before giving up.
 
+A custom persona can also carry system settings in an optional `preferences` object, which the page sees as media features: `"preferences": { "colorScheme": "dark", "reducedMotion": true, "highContrast": true }` sets `prefers-color-scheme: dark`, `prefers-reduced-motion: reduce` and `forced-colors: active` (Windows high contrast; not emulated on WebKit). Every field is optional and unset ones keep the browser default, so dark-mode contrast bugs, animations that ignore reduced motion and broken forced-colors styling show up in the sessions of that persona. `persona new` sets them only when the description implies them.
+
 ## GitHub Action
 
 Run personas against a preview deployment on every pull request, diff against a stored baseline and get a sticky comment:

@@ -26,7 +26,7 @@ const MOBILE_SAFARI_UA =
 const MOBILE_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 
-/** Pure mapping from a persona's device and language settings to Playwright context options. */
+/** Pure mapping from a persona's device, language and system preferences to Playwright context options. */
 export function contextOptionsFor(persona: Persona, engine: BrowserName = 'chromium'): BrowserContextOptions {
   const { viewport, touch } = persona.device;
   const options: BrowserContextOptions = {
@@ -37,6 +37,11 @@ export function contextOptionsFor(persona: Persona, engine: BrowserName = 'chrom
   };
   // Firefox has no mobile emulation mode; touch and the viewport still apply.
   if (engine !== 'firefox') options.isMobile = touch;
+  const { colorScheme, reducedMotion, highContrast } = persona.preferences ?? {};
+  if (colorScheme !== undefined) options.colorScheme = colorScheme;
+  if (reducedMotion !== undefined) options.reducedMotion = reducedMotion ? 'reduce' : 'no-preference';
+  // WebKit cannot emulate forced colors.
+  if (highContrast !== undefined && engine !== 'webkit') options.forcedColors = highContrast ? 'active' : 'none';
   if (touch) options.userAgent = engine === 'webkit' ? MOBILE_SAFARI_UA : MOBILE_UA;
   return options;
 }

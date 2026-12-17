@@ -3,6 +3,20 @@ import { ConfigError } from './errors.js';
 
 const viewport = z.object({ width: z.number().int().positive(), height: z.number().int().positive() });
 
+/** What the person's device or system settings ask a page to do; unset means the browser default. */
+export const preferencesSchema = z
+  .object({
+    /** `prefers-color-scheme`. */
+    colorScheme: z.enum(['light', 'dark']).optional(),
+    /** `prefers-reduced-motion: reduce`. */
+    reducedMotion: z.boolean().optional(),
+    /** Forced colors (Windows high contrast): `forced-colors: active`. */
+    highContrast: z.boolean().optional(),
+  })
+  .strict();
+
+export type PersonaPreferences = z.infer<typeof preferencesSchema>;
+
 export const personaSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, 'id must be lowercase letters, digits and dashes'),
   name: z.string().min(1),
@@ -18,6 +32,8 @@ export const personaSchema = z.object({
   techLiteracy: z.enum(['low', 'medium', 'high']),
   readingStyle: z.enum(['skims', 'reads-everything']),
   language: z.string().min(2),
+  /** System settings the persona has turned on; the page sees them as media features. */
+  preferences: preferencesSchema.optional(),
 });
 
 export type Persona = z.infer<typeof personaSchema>;

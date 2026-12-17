@@ -22,6 +22,7 @@ import {
   serveStatic,
   withVision,
   type CdpSession,
+  type Persona,
   type StaticServer,
 } from '../src/index.js';
 
@@ -57,6 +58,29 @@ describe('contextOptionsFor per engine', () => {
     const options = contextOptionsFor(getPersona('mobile-impatient'), 'webkit');
     expect(options.isMobile).toBe(true);
     expect(options.userAgent).toContain('iPhone');
+  });
+});
+
+describe('contextOptionsFor preferences', () => {
+  const night = { ...getPersona('novice'), preferences: { colorScheme: 'dark', reducedMotion: true, highContrast: true } } as const;
+
+  it('maps system preferences to media emulation options', () => {
+    expect(contextOptionsFor(night)).toMatchObject({ colorScheme: 'dark', reducedMotion: 'reduce', forcedColors: 'active' });
+    const explicit = { ...getPersona('novice'), preferences: { colorScheme: 'light', reducedMotion: false, highContrast: false } } as const;
+    expect(contextOptionsFor(explicit)).toMatchObject({ colorScheme: 'light', reducedMotion: 'no-preference', forcedColors: 'none' });
+  });
+
+  it('leaves the browser defaults alone when a persona sets no preferences', () => {
+    const options = contextOptionsFor(getPersona('novice'));
+    expect('colorScheme' in options || 'reducedMotion' in options || 'forcedColors' in options).toBe(false);
+    expect(Object.keys(contextOptionsFor({ ...night, preferences: {} }))).toEqual(Object.keys(options));
+  });
+
+  it('skips forced colors on WebKit, which cannot emulate them', () => {
+    const options = contextOptionsFor(night, 'webkit');
+    expect(options).toMatchObject({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    expect('forcedColors' in options).toBe(false);
+    expect(contextOptionsFor(night, 'firefox')).toMatchObject({ forcedColors: 'active' });
   });
 });
 
@@ -118,6 +142,26 @@ describe('persona browser environment', () => {
   afterAll(async () => {
     await browser.close();
     await server.close();
+  });
+
+  it('shows the page the media preferences of the persona', async () => {
+    const probe = `<p id="r"></p><script>
+      const q = (m) => matchMedia(m).matches;
+      document.getElementById('r').textContent = [q('(prefers-color-scheme: dark)'), q('(prefers-reduced-motion: reduce)'), q('(forced-colors: active)')].join();
+    </script>`;
+    const read = async (persona: Persona): Promise<string> => {
+      const session = await openPersonaSession(browser, persona);
+      try {
+        await session.page.setContent(probe);
+        return await session.page.locator('#r').innerText();
+      } finally {
+        await session.close();
+      }
+    };
+    const novice = getPersona('novice');
+    expect(await read(novice)).toBe('false,false,false');
+    expect(await read({ ...novice, preferences: { colorScheme: 'dark', reducedMotion: true, highContrast: true } })).toBe('true,true,true');
+    expect(await read({ ...novice, preferences: { reducedMotion: true } })).toBe('false,true,false');
   });
 
   it('gives the phone persona a coarse-pointer 390px device', async () => {

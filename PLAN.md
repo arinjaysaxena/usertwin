@@ -79,3 +79,4 @@ Rules for v1:
 - [x] Show a run in CI test views and job summaries: `usertwin run --junit <file>` and `--summary <file>`
 - [x] Show an A/B comparison on the job summary page and gate on a worse candidate: `usertwin compare --summary <file>` and `--fail-if-worse`
 - [x] Show an A/B comparison in CI test views: `usertwin compare --junit <file>`
+- [x] Personas with system preferences: `preferences` (`colorScheme`, `reducedMotion`, `highContrast`) emulated as media features

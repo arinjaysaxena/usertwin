@@ -61,6 +61,13 @@ describe('validatePersona', () => {
     expect(() => validatePersona(tiny)).toThrow(/device\.viewport\.width/);
   });
 
+  it('accepts system preferences and rejects unknown ones', () => {
+    const night = { ...tablet, preferences: { colorScheme: 'dark', reducedMotion: true } };
+    expect(validatePersona(night)).toEqual(night);
+    expect(() => validatePersona({ ...tablet, preferences: { colorScheme: 'sepia' } })).toThrow(/preferences\.colorScheme/);
+    expect(() => validatePersona({ ...tablet, preferences: { fontSize: 20 } })).toThrow(/preferences/);
+  });
+
   it('refuses ids that collide with built-ins or reserved ids', () => {
     expect(() => validatePersona({ ...tablet, id: 'novice' })).toThrow(/"novice" is already taken/);
     expect(() => validatePersona(tablet, { reservedIds: ['retired-teacher'] })).toThrow(/already taken/);
@@ -75,6 +82,14 @@ describe('authorPersona', () => {
     const prompt = JSON.stringify(model.requests[0]);
     expect(prompt).toContain('retired teacher on a tablet');
     expect(prompt).toContain('readingStyle');
+  });
+
+  it('lets the model set preferences the description implies', async () => {
+    const night = { ...tablet, preferences: { colorScheme: 'dark', highContrast: true } };
+    const model = new ScriptedModel([{ raw: JSON.stringify(night) }]);
+    const persona = await authorPersona(model, 'a night-shift nurse who always uses dark mode and high contrast');
+    expect(persona.preferences).toEqual({ colorScheme: 'dark', highContrast: true });
+    expect(JSON.stringify(model.requests[0])).toContain('highContrast');
   });
 
   it('feeds validation errors back and accepts the corrected answer', async () => {
@@ -144,6 +159,9 @@ describe('custom personas in lists', () => {
   });
 
   it('describes a persona on one line', () => {
+    expect(describePersona({ ...tablet, preferences: { colorScheme: 'dark', reducedMotion: true, highContrast: false } })).toBe(
+      'retired-teacher - Retired teacher on a tablet (820x1180 touch, network none, vision normal, tech low, reads-everything, patience 12, dark mode, reduced motion)',
+    );
     expect(describePersona(tablet)).toBe('retired-teacher - Retired teacher on a tablet (820x1180 touch, network none, vision normal, tech low, reads-everything, patience 12)');
   });
 });

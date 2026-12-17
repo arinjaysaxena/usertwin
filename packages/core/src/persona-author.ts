@@ -103,10 +103,12 @@ const SCHEMA_HELP = `Reply with ONE JSON object and nothing else, using exactly 
   "vision": "normal" | "low",
   "techLiteracy": "low" | "medium" | "high",
   "readingStyle": "skims" | "reads-everything",
-  "language": language tag such as "en"
+  "language": language tag such as "en",
+  "preferences": optional {"colorScheme": "light"|"dark", "reducedMotion": true|false, "highContrast": true|false}
 }
 Phones are about 390x844 with touch true; desktops about 1280x800 with touch false.
 Use "vision": "low" only when the description implies low vision, and "slow-3g" only when it implies a poor connection.
+Add "preferences" only for settings the description implies (dark mode, motion sensitivity, high contrast); leave it out otherwise.
 Describe behaviour, not a stereotype: no medical claims, no names of real people.`;
 
 export interface AuthorOptions {
@@ -147,5 +149,12 @@ export async function authorPersona(llm: Llm, description: string, options: Auth
 /** A readable summary line for `persona check` and `persona new`. */
 export function describePersona(p: Persona): string {
   const device = `${String(p.device.viewport.width)}x${String(p.device.viewport.height)}${p.device.touch ? ' touch' : ''}`;
-  return `${p.id} - ${p.name} (${device}, network ${p.network}, vision ${p.vision}, tech ${p.techLiteracy}, ${p.readingStyle}, patience ${String(p.patience)})`;
+  const { colorScheme, reducedMotion, highContrast } = p.preferences ?? {};
+  const settings = [
+    ...(colorScheme ? [`${colorScheme} mode`] : []),
+    ...(reducedMotion ? ['reduced motion'] : []),
+    ...(highContrast ? ['high contrast'] : []),
+  ];
+  const prefs = settings.length > 0 ? `, ${settings.join(', ')}` : '';
+  return `${p.id} - ${p.name} (${device}, network ${p.network}, vision ${p.vision}, tech ${p.techLiteracy}, ${p.readingStyle}, patience ${String(p.patience)}${prefs})`;
 }
