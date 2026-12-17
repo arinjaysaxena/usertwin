@@ -4,6 +4,7 @@ import { buildFindingsReport, diffFindings, loadSessions, type DiffableFinding, 
 import type { CompareArgs, RunArgs } from './args.js';
 import { writeReport } from './report.js';
 import { runSessions, type RunDeps, type RunSummary } from './run.js';
+import { compareToJunit } from './junit.js';
 import { compareToMarkdown } from './summary.js';
 
 export type Side = 'A' | 'B';
@@ -53,6 +54,10 @@ export interface CompareSummary {
   file: string | undefined;
   /** True when `--fail-if-worse` was given and design A, the baseline, did better than design B. */
   gateFailed: boolean;
+  /** Whether `--fail-if-worse` was given. */
+  failIfWorse: boolean;
+  /** Where the JUnit report was written; null when none was asked for. */
+  junit: string | null;
   /** The job-summary file the Markdown comparison was appended to; null when none was asked for. */
   summaryFile: string | null;
   /** Process exit code: 0 every session on both sides completed, 1 otherwise or when the gate failed. */
@@ -162,6 +167,8 @@ export async function compareDesigns(args: CompareArgs, env: Env, deps: RunDeps 
     reason,
     file: undefined,
     gateFailed: !dryRun && args.failIfWorse && leader === 'A',
+    failIfWorse: args.failIfWorse,
+    junit: null,
     summaryFile: null,
     exitCode: 0,
   };
@@ -184,6 +191,11 @@ export async function compareDesigns(args: CompareArgs, env: Env, deps: RunDeps 
   }
   const file = join(out, 'compare.json');
   summary.file = file;
+  if (args.junit !== undefined) {
+    summary.junit = resolve(args.junit);
+    await mkdir(dirname(summary.junit), { recursive: true });
+    await writeFile(summary.junit, compareToJunit(summary));
+  }
   if (args.summary !== undefined) {
     summary.summaryFile = resolve(args.summary);
     await mkdir(dirname(summary.summaryFile), { recursive: true });
@@ -224,6 +236,7 @@ export function formatCompare(summary: CompareSummary): string[] {
   lines.push('', summary.leader === 'tie' ? `Tie: ${summary.reason}` : `${summary.leader} is better: ${summary.reason}`);
   if (summary.gateFailed) lines.push('Failing: --fail-if-worse and A, the baseline, did better than B, the candidate.');
   if (summary.file) lines.push(`Comparison: ${summary.file}`, `Findings: ${a.findingsFile}, ${b.findingsFile}`);
+  if (summary.junit) lines.push(`JUnit report: ${summary.junit}`);
   if (summary.summaryFile) lines.push(`Summary appended to: ${summary.summaryFile}`);
   return lines;
 }

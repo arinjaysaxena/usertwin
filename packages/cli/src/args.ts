@@ -17,8 +17,8 @@ Usage:
   usertwin issues --repo <owner/name> [--sessions .usertwin/sessions] [--min-severity MEDIUM] [--label usertwin]
                      [--screenshot-base-url <url>] [--ignore .usertwinignore] [--dry-run] [--json]
   usertwin diff <baseline.json> <current.json> [--tolerance 0] [--ignore .usertwinignore] [--annotations] [--summary <file>] [--junit <file>] [--sarif <file>] [--json]
-  usertwin compare <urlA> <urlB> --task "<text>" [--task ...] [same options as run, except --junit; --out defaults to .usertwin/compare]
-                     [--summary <file>] [--fail-if-worse]
+  usertwin compare <urlA> <urlB> --task "<text>" [--task ...] [same options as run; --out defaults to .usertwin/compare]
+                     [--junit <file>] [--summary <file>] [--fail-if-worse]
   usertwin run <url> --task "<text>" [--task "<next text>" ...] [--personas novice,low-vision] [--runs 1]
                      [--persona-file persona.json] [--out .usertwin/sessions] [--max-steps 25] [--max-sessions 30]
                      [--max-tokens <n>] [--concurrency <n>] [--storage-state <file>] [--dry-run]
@@ -28,7 +28,8 @@ Usage:
 'compare' runs the same personas and tasks on two designs, one after the other, and sets completion, steps,
 friction signals and findings side by side (A = first URL). Sessions and findings of each design are kept under
 --out/a and --out/b, with the comparison in --out/compare.json. --max-tokens and --max-sessions apply to each
-design separately. --summary appends the comparison as Markdown to a file (a GitHub job summary); --fail-if-worse
+design separately. --summary appends the comparison as Markdown to a file (a GitHub job summary); --junit writes the sessions of
+both designs as a JUnit XML report (with a gate case when --fail-if-worse is given); --fail-if-worse
 exits 1 when A, the baseline, did better than B, the candidate, so a pipeline can stop a worse redesign.
 
 --storage-state starts every session signed in: a Playwright storage-state JSON file (cookies and local storage),
@@ -79,7 +80,7 @@ export interface RunArgs {
   overrides: { maxSteps?: string; maxSessions?: string; model?: string; baseUrl?: string };
 }
 
-export interface CompareArgs extends Omit<RunArgs, 'url' | 'junit'> {
+export interface CompareArgs extends Omit<RunArgs, 'url'> {
   /** The two start URLs: the first is design A, the second design B. */
   urlA: string;
   urlB: string;
@@ -379,14 +380,12 @@ export function parseCli(argv: readonly string[]): Parsed {
 function parseCompare(rest: readonly string[]): Parsed {
   const { urls, args, failIfWorse } = parseRunLike(rest, 2, '.usertwin/compare');
   const [urlA, urlB] = urls;
-  // `compare` does not accept --junit, so `args.junit` is always undefined here.
-  const shared: Omit<RunArgs, 'url' | 'junit'> = args;
-  return { command: 'compare', args: { urlA: urlA ?? '', urlB: urlB ?? '', failIfWorse, ...shared } };
+  return { command: 'compare', args: { urlA: urlA ?? '', urlB: urlB ?? '', failIfWorse, ...args } };
 }
 
 /** The options `run` and `compare` share. `urls` are the start URLs, `count` of them. */
 function parseRunLike(rest: readonly string[], count: 1 | 2, defaultOut: string): { urls: string[]; args: Omit<RunArgs, 'url'>; failIfWorse: boolean } {
-  const reports = count === 1; // `run` also writes a JUnit file; `compare` has its own comparison file and gate
+  const reports = count === 1; // `compare` alone has the `--fail-if-worse` gate
   let parsed;
   try {
     parsed = parseArgs({
@@ -411,7 +410,8 @@ function parseRunLike(rest: readonly string[], count: 1 | 2, defaultOut: string)
         'dry-run': { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
         summary: { type: 'string' },
-        ...(reports ? { junit: { type: 'string' as const } } : { 'fail-if-worse': { type: 'boolean' as const, default: false } }),
+        junit: { type: 'string' as const },
+        ...(reports ? {} : { 'fail-if-worse': { type: 'boolean' as const, default: false } }),
       },
     });
   } catch (e) {

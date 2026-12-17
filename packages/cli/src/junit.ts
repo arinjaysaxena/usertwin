@@ -231,17 +231,24 @@ export function replayToJunit(summary: Pick<ReplaySummary, 'source' | 'replayId'
 /** What a run report needs from the run: the sessions and whether the run was cut short. */
 export type RunReportInput = Pick<RunSummary, 'url' | 'sessions' | 'skippedForBudget' | 'skippedTasks'>;
 
+interface JunitCase {
+  classname: string;
+  name: string;
+  failure?: { type: string; message: string; body: string };
+}
+
 /**
- * A run as a JUnit XML report, one test case per session: it passes when the persona completed the task and fails with
- * the end state, the reason and the friction signals otherwise. A run cut short by `--max-tokens` or by a failed journey
- * task adds one more failed case, because the exit code is 1 then too and the missing sessions would otherwise vanish.
+ * One case per session, plus one failed case when the run was cut short. `label` tags a design in a comparison
+ * (`A` or `B`) so that the two sides' cases keep distinct names.
  */
-export function runToJunit(summary: RunReportInput): string {
-  const cases: { classname: string; name: string; failure?: { type: string; message: string; body: string } }[] = [];
+function sessionCases(summary: RunReportInput, label?: string): JunitCase[] {
+  const tag = label === undefined ? '' : `[${label}]`;
+  const group = label === undefined ? 'usertwin.run' : `usertwin.compare.${label}`;
+  const cases: JunitCase[] = [];
   for (const s of summary.sessions) {
-    const name = `[${s.persona}] ${s.task} (${s.id})`;
+    const name = `${tag}[${s.persona}] ${s.task} (${s.id})`;
     if (s.status === 'done') {
-      cases.push({ classname: `usertwin.run.${s.persona}`, name });
+      cases.push({ classname: `${group}.${s.persona}`, name });
       continue;
     }
     const signals = Object.entries(s.signals).map(([kind, n]) => `${kind} x${String(n)}`);
@@ -254,7 +261,7 @@ export function runToJunit(summary: RunReportInput): string {
       ...(s.endReason === undefined ? [] : [`reason: ${s.endReason}`]),
       ...(signals.length === 0 ? [] : [`signals: ${signals.join(', ')}`]),
     ].join('\n');
-    cases.push({ classname: `usertwin.run.${s.persona}`, name, failure: { type: s.status, message: `${s.status} after ${String(s.steps)} steps${s.endReason === undefined ? '' : `: ${s.endReason}`}`, body } });
+    cases.push({ classname: `${group}.${s.persona}`, name, failure: { type: s.status, message: `${s.status} after ${String(s.steps)} steps${s.endReason === undefined ? '' : `: ${s.endReason}`}`, body } });
   }
   const notRun = summary.skippedForBudget + summary.skippedTasks;
   if (notRun > 0) {
@@ -262,10 +269,14 @@ export function runToJunit(summary: RunReportInput): string {
       ...(summary.skippedForBudget > 0 ? [`${String(summary.skippedForBudget)} session(s) skipped by --max-tokens`] : []),
       ...(summary.skippedTasks > 0 ? [`${String(summary.skippedTasks)} journey task(s) not run after an earlier task was not completed or --max-tokens was reached`] : []),
     ];
-    cases.push({ classname: 'usertwin.run', name: 'all planned sessions ran', failure: { type: 'incomplete-run', message: 'The run did not cover every planned session', body: parts.join('\n') } });
+    cases.push({ classname: group, name: `${tag ? `${tag} ` : ''}all planned sessions ran`, failure: { type: 'incomplete-run', message: 'The run did not cover every planned session', body: parts.join('\n') } });
   }
+  return cases;
+}
+
+function renderSuite(name: string, cases: readonly JunitCase[]): string {
   const failures = cases.filter((c) => c.failure !== undefined).length;
-  const lines = ['<?xml version="1.0" encoding="UTF-8"?>', `<testsuite name="usertwin run" tests="${String(cases.length)}" failures="${String(failures)}" errors="0" skipped="0">`];
+  const lines = ['<?xml version="1.0" encoding="UTF-8"?>', `<testsuite name="${escapeXml(name)}" tests="${String(cases.length)}" failures="${String(failures)}" errors="0" skipped="0">`];
   for (const c of cases) {
     if (c.failure === undefined) {
       lines.push(`  <testcase classname="${escapeXml(c.classname)}" name="${escapeXml(c.name)}"/>`);
@@ -279,4 +290,39 @@ export function runToJunit(summary: RunReportInput): string {
   }
   lines.push('</testsuite>', '');
   return lines.join('\n');
+}
+
+/**
+ * A run as a JUnit XML report, one test case per session: it passes when the persona completed the task and fails with
+ * the end state, the reason and the friction signals otherwise. A run cut short by `--max-tokens` or by a failed journey
+ * task adds one more failed case, because the exit code is 1 then too and the missing sessions would otherwise vanish.
+ */
+export function runToJunit(summary: RunReportInput): string {
+  return renderSuite('usertwin run', sessionCases(summary));
+}
+
+/** What a comparison report needs: both sides' runs, and the `--fail-if-worse` gate when it was asked for. */
+export interface CompareReportInput {
+  a: { run: RunReportInput };
+  b: { run: RunReportInput };
+  failIfWorse: boolean;
+  gateFailed: boolean;
+  reason: string;
+}
+
+/**
+ * A comparison as a JUnit XML report: one test case per session on each design (named `[A]` and `[B]`), failing as in
+ * a run report, plus a `candidate is not worse than the baseline` case when `--fail-if-worse` was given, which fails
+ * when design A did better than design B.
+ */
+export function compareToJunit(summary: CompareReportInput): string {
+  const cases = [...sessionCases(summary.a.run, 'A'), ...sessionCases(summary.b.run, 'B')];
+  if (summary.failIfWorse) {
+    cases.push({
+      classname: 'usertwin.compare',
+      name: 'candidate B is not worse than baseline A',
+      ...(summary.gateFailed ? { failure: { type: 'worse-than-baseline', message: 'Design A, the baseline, did better than design B, the candidate', body: summary.reason } } : {}),
+    });
+  }
+  return renderSuite('usertwin compare', cases);
 }

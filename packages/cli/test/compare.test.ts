@@ -71,7 +71,7 @@ describe('parseCli compare', () => {
     expect(parsed.command === 'compare' && [parsed.args.summary, parsed.args.failIfWorse]).toEqual(['out/summary.md', true]);
     const plain = parseCli(['compare', 'http://a.test', 'http://b.test', '--task', 't']);
     expect(plain.command === 'compare' && [plain.args.summary, plain.args.failIfWorse]).toEqual([undefined, false]);
-    expect(() => parseCli(['compare', 'http://a.test', 'http://b.test', '--task', 't', '--junit', 'x.xml'])).toThrow(ConfigError);
+    expect(() => parseCli(['compare', 'http://a.test', 'http://b.test', '--task', 't', '--dry-run', '--junit', 'x.xml'])).toThrow(/--dry-run/);
     expect(() => parseCli(['run', 'http://a.test', '--task', 't', '--fail-if-worse'])).toThrow(ConfigError);
     expect(() => parseCli(['compare', 'http://a.test', 'http://b.test', '--task', 't', '--summary', 's.md', '--dry-run'])).toThrow(/--dry-run/);
   });
@@ -191,6 +191,47 @@ describe('usertwin compare', () => {
       deps: { llm: () => scripted },
     });
     expect(plain.out.join('\n')).not.toContain('Failing: --fail-if-worse');
+  });
+
+  it('writes both designs as a JUnit report, with the --fail-if-worse gate as a case', async () => {
+    const junit = join(root, 'ci', 'compare.xml');
+    const c = capture();
+    const model = new ScriptedModel([done, giveUp]);
+    const code = await main(['compare', `${server.url}/disabled-button/`, `${server.url}/disabled-button/`, '--task', 'order', '--out', root, '--junit', junit, '--fail-if-worse', '--json'], {
+      ...c.io,
+      deps: { llm: () => model },
+    });
+    expect(code).toBe(1);
+    const xml = await readFile(junit, 'utf8');
+    expect(xml).toContain('<testsuite name="usertwin compare" tests="3" failures="2"');
+    expect(xml).toContain('<testcase classname="usertwin.compare.A.novice" name="[A][novice] order (');
+    expect(xml).toContain('type="gave_up"');
+    expect(xml).toContain('<testcase classname="usertwin.compare" name="candidate B is not worse than baseline A">');
+    expect(xml).toContain('type="worse-than-baseline"');
+    const saved = JSON.parse(c.out.join('\n')) as { junit: string; failIfWorse: boolean };
+    expect(saved).toMatchObject({ junit, failIfWorse: true });
+  });
+
+  it('reports a passing gate and no gate case without --fail-if-worse', async () => {
+    const withGate = join(root, 'gate.xml');
+    const gateModel = new ScriptedModel([giveUp, done]);
+    await main(['compare', `${server.url}/disabled-button/`, `${server.url}/disabled-button/`, '--task', 'order', '--out', join(root, 'g'), '--junit', withGate, '--fail-if-worse'], {
+      ...capture().io,
+      deps: { llm: () => gateModel },
+    });
+    const gated = await readFile(withGate, 'utf8');
+    expect(gated).toContain('name="candidate B is not worse than baseline A"/>');
+    const plain = join(root, 'plain.xml');
+    const c = capture();
+    const plainModel = new ScriptedModel([done, done]);
+    await main(['compare', `${server.url}/disabled-button/`, `${server.url}/disabled-button/`, '--task', 'order', '--out', join(root, 'p'), '--junit', plain], {
+      ...c.io,
+      deps: { llm: () => plainModel },
+    });
+    const xml = await readFile(plain, 'utf8');
+    expect(xml).toContain('tests="2" failures="0"');
+    expect(xml).not.toContain('candidate B');
+    expect(c.out.join('\n')).toContain(`JUnit report: ${plain}`);
   });
 
   it('prints why --fail-if-worse failed in plain text', async () => {

@@ -78,3 +78,4 @@ Rules for v1:
 - [x] Survive flaky model endpoints: per-request timeout and retries with backoff for network errors, 408/425/429 and 5xx (`USERTWIN_LLM_RETRIES`, `USERTWIN_LLM_TIMEOUT_MS`)
 - [x] Show a run in CI test views and job summaries: `usertwin run --junit <file>` and `--summary <file>`
 - [x] Show an A/B comparison on the job summary page and gate on a worse candidate: `usertwin compare --summary <file>` and `--fail-if-worse`
+- [x] Show an A/B comparison in CI test views: `usertwin compare --junit <file>`

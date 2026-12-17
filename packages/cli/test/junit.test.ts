@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
-import { diffToAnnotations, diffToJunit, diffToSarif, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif, replayToJunit, runToJunit } from '../src/junit.js';
+import { diffToAnnotations, diffToJunit, diffToSarif, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif, replayToJunit, runToJunit, compareToJunit } from '../src/junit.js';
 
 function finding(over: Partial<DiffableFinding>): DiffableFinding {
   return {
@@ -221,5 +221,29 @@ describe('runToJunit', () => {
 
   it('is a valid empty suite when nothing ran', () => {
     expect(runToJunit(run([]))).toContain('<testsuite name="usertwin run" tests="0" failures="0" errors="0" skipped="0">');
+  });
+});
+
+describe('compareToJunit', () => {
+  const side = (status: 'done' | 'gave_up', over: Record<string, unknown> = {}) => ({
+    run: { url: 'https://x.test', sessions: [{ id: 'novice-1', task: 't', journey: undefined, persona: 'novice', status, steps: 3, endReason: undefined, signals: {} }], skippedForBudget: 0, skippedTasks: 0, ...over },
+  });
+
+  it('tags each design and adds a gate case only when asked for', () => {
+    const base = { a: side('done'), b: side('gave_up'), failIfWorse: false, gateFailed: false, reason: 'A did better' };
+    const plain = compareToJunit(base);
+    expect(plain).toContain('<testsuite name="usertwin compare" tests="2" failures="1"');
+    expect(plain).toContain('name="[A][novice] t (novice-1)"/>');
+    expect(plain).toContain('classname="usertwin.compare.B.novice" name="[B][novice] t (novice-1)"');
+    expect(plain).not.toContain('baseline A');
+    const gated = compareToJunit({ ...base, failIfWorse: true, gateFailed: true });
+    expect(gated).toContain('tests="3" failures="2"');
+    expect(gated).toContain('<failure type="worse-than-baseline" message="Design A, the baseline, did better than design B, the candidate">A did better</failure>');
+  });
+
+  it('reports sessions that never ran as a failed case of their own side', () => {
+    const xml = compareToJunit({ a: side('done'), b: side('done', { skippedForBudget: 1 }), failIfWorse: false, gateFailed: false, reason: '' });
+    expect(xml).toContain('name="[B] all planned sessions ran"');
+    expect(xml).not.toContain('name="[A] all planned sessions ran"');
   });
 });
