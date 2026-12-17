@@ -80,3 +80,4 @@ Rules for v1:
 - [x] Show an A/B comparison on the job summary page and gate on a worse candidate: `usertwin compare --summary <file>` and `--fail-if-worse`
 - [x] Show an A/B comparison in CI test views: `usertwin compare --junit <file>`
 - [x] Personas with system preferences: `preferences` (`colorScheme`, `reducedMotion`, `highContrast`) emulated as media features
+- [x] Personas that zoom in: `preferences.zoom` (1 to 5) emulates browser zoom by reflowing the page in a smaller CSS viewport, so content that does not reflow shows up in sessions

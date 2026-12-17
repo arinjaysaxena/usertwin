@@ -68,6 +68,14 @@ describe('validatePersona', () => {
     expect(() => validatePersona({ ...tablet, preferences: { fontSize: 20 } })).toThrow(/preferences/);
   });
 
+  it('accepts a browser zoom and rejects one that leaves no room to lay the page out', () => {
+    const zoomed = { ...tablet, preferences: { zoom: 2 } };
+    expect(validatePersona(zoomed)).toEqual(zoomed);
+    expect(() => validatePersona({ ...tablet, preferences: { zoom: 0.5 } })).toThrow(/preferences\.zoom/);
+    expect(() => validatePersona({ ...tablet, preferences: { zoom: 6 } })).toThrow(/preferences\.zoom/);
+    expect(() => validatePersona({ ...tablet, preferences: { zoom: 4 } })).toThrow(/narrower than 240 CSS pixels/);
+  });
+
   it('refuses ids that collide with built-ins or reserved ids', () => {
     expect(() => validatePersona({ ...tablet, id: 'novice' })).toThrow(/"novice" is already taken/);
     expect(() => validatePersona(tablet, { reservedIds: ['retired-teacher'] })).toThrow(/already taken/);
@@ -162,6 +170,10 @@ describe('custom personas in lists', () => {
     expect(describePersona({ ...tablet, preferences: { colorScheme: 'dark', reducedMotion: true, highContrast: false } })).toBe(
       'retired-teacher - Retired teacher on a tablet (820x1180 touch, network none, vision normal, tech low, reads-everything, patience 12, dark mode, reduced motion)',
     );
+    expect(describePersona({ ...tablet, preferences: { zoom: 2, highContrast: true } })).toBe(
+      'retired-teacher - Retired teacher on a tablet (820x1180 touch, network none, vision normal, tech low, reads-everything, patience 12, high contrast, 200% zoom)',
+    );
+    expect(describePersona({ ...tablet, preferences: { zoom: 1 } })).toBe(describePersona(tablet));
     expect(describePersona(tablet)).toBe('retired-teacher - Retired teacher on a tablet (820x1180 touch, network none, vision normal, tech low, reads-everything, patience 12)');
   });
 });

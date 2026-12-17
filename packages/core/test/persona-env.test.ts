@@ -84,6 +84,21 @@ describe('contextOptionsFor preferences', () => {
   });
 });
 
+describe('contextOptionsFor zoom', () => {
+  it('shrinks the CSS viewport and magnifies it by the same factor', () => {
+    const zoomed = { ...getPersona('novice'), preferences: { zoom: 2 } };
+    expect(contextOptionsFor(zoomed)).toMatchObject({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 2 });
+    const phone = { ...getPersona('mobile-impatient'), preferences: { zoom: 1.5 } };
+    expect(contextOptionsFor(phone)).toMatchObject({ viewport: { width: 260, height: 563 }, deviceScaleFactor: 3 });
+  });
+
+  it('changes nothing without a zoom or at 100 %', () => {
+    const plain = contextOptionsFor(getPersona('novice'));
+    expect(plain).toMatchObject({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+    expect(contextOptionsFor({ ...getPersona('novice'), preferences: { zoom: 1 } })).toEqual(plain);
+  });
+});
+
 describe('responseDelayMs', () => {
   it('adds latency and transfer time at the profile throughput', () => {
     expect(responseDelayMs({ latencyMs: 100, downloadBps: 1000, uploadBps: 1000 }, 500)).toBe(600);
@@ -162,6 +177,31 @@ describe('persona browser environment', () => {
     expect(await read(novice)).toBe('false,false,false');
     expect(await read({ ...novice, preferences: { colorScheme: 'dark', reducedMotion: true, highContrast: true } })).toBe('true,true,true');
     expect(await read({ ...novice, preferences: { reducedMotion: true } })).toBe('false,true,false');
+  });
+
+  it('lays a zoomed persona out in fewer CSS pixels so wide content overflows', async () => {
+    const wide = '<div id="w" style="width: 900px; height: 20px"></div><p>wide</p>';
+    const read = async (persona: Persona) => {
+      const session = await openPersonaSession(browser, persona);
+      try {
+        await session.page.setContent(wide);
+        const facts = await session.page.evaluate(() => ({
+          width: window.innerWidth,
+          ratio: window.devicePixelRatio,
+          scrolls: document.documentElement.scrollWidth > window.innerWidth,
+        }));
+        const shot = await session.page.screenshot();
+        return { facts, pixelWidth: shot.readUInt32BE(16) };
+      } finally {
+        await session.close();
+      }
+    };
+    const novice = getPersona('novice');
+    expect(await read(novice)).toEqual({ facts: { width: 1280, ratio: 1, scrolls: false }, pixelWidth: 1280 });
+    expect(await read({ ...novice, preferences: { zoom: 2 } })).toEqual({
+      facts: { width: 640, ratio: 2, scrolls: true },
+      pixelWidth: 1280,
+    });
   });
 
   it('gives the phone persona a coarse-pointer 390px device', async () => {

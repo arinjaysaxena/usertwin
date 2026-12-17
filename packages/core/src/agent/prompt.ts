@@ -40,6 +40,9 @@ export function systemPrompt(persona: Persona, task: string, earlier: readonly E
     ...persona.traits.map((t) => `- ${t}`),
     reading,
     literacy,
+    ...(persona.preferences?.zoom !== undefined && persona.preferences.zoom > 1
+      ? [`Your browser is zoomed to ${String(Math.round(persona.preferences.zoom * 100))}%: everything looks larger and the page shows less at a time.`]
+      : []),
     `You will give up after about ${String(persona.patience)} steps if you are not getting anywhere.`,
     '',
     ...journeyLines(earlier),

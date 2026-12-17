@@ -29,6 +29,10 @@ const authoredSchema = personaSchema.superRefine((p, ctx) => {
       issue(['device', 'viewport', axis], `viewport ${axis} must be between ${String(LIMITS.viewport.min)} and ${String(LIMITS.viewport.max)}`);
     }
   }
+  const zoom = p.preferences?.zoom ?? 1;
+  if (zoom > 1 && width / zoom < LIMITS.viewport.min) {
+    issue(['preferences', 'zoom'], `zoom ${String(zoom)} leaves a viewport narrower than ${String(LIMITS.viewport.min)} CSS pixels; lower the zoom or widen the viewport`);
+  }
   if (p.device.touch && width > 1100) issue(['device', 'touch'], 'a touch device cannot have a desktop-width viewport (wider than 1100px)');
   if (!LANGUAGE.test(p.language)) issue(['language'], 'language must be a language tag such as "en" or "pt-BR"');
 });
@@ -104,11 +108,11 @@ const SCHEMA_HELP = `Reply with ONE JSON object and nothing else, using exactly 
   "techLiteracy": "low" | "medium" | "high",
   "readingStyle": "skims" | "reads-everything",
   "language": language tag such as "en",
-  "preferences": optional {"colorScheme": "light"|"dark", "reducedMotion": true|false, "highContrast": true|false}
+  "preferences": optional {"colorScheme": "light"|"dark", "reducedMotion": true|false, "highContrast": true|false, "zoom": 1-5 (2 means the browser is zoomed to 200%)}
 }
 Phones are about 390x844 with touch true; desktops about 1280x800 with touch false.
 Use "vision": "low" only when the description implies low vision, and "slow-3g" only when it implies a poor connection.
-Add "preferences" only for settings the description implies (dark mode, motion sensitivity, high contrast); leave it out otherwise.
+Add "preferences" only for settings the description implies (dark mode, motion sensitivity, high contrast, zoomed-in text); leave it out otherwise.
 Describe behaviour, not a stereotype: no medical claims, no names of real people.`;
 
 export interface AuthorOptions {
@@ -149,11 +153,12 @@ export async function authorPersona(llm: Llm, description: string, options: Auth
 /** A readable summary line for `persona check` and `persona new`. */
 export function describePersona(p: Persona): string {
   const device = `${String(p.device.viewport.width)}x${String(p.device.viewport.height)}${p.device.touch ? ' touch' : ''}`;
-  const { colorScheme, reducedMotion, highContrast } = p.preferences ?? {};
+  const { colorScheme, reducedMotion, highContrast, zoom } = p.preferences ?? {};
   const settings = [
     ...(colorScheme ? [`${colorScheme} mode`] : []),
     ...(reducedMotion ? ['reduced motion'] : []),
     ...(highContrast ? ['high contrast'] : []),
+    ...(zoom !== undefined && zoom > 1 ? [`${String(Math.round(zoom * 100))}% zoom`] : []),
   ];
   const prefs = settings.length > 0 ? `, ${settings.join(', ')}` : '';
   return `${p.id} - ${p.name} (${device}, network ${p.network}, vision ${p.vision}, tech ${p.techLiteracy}, ${p.readingStyle}, patience ${String(p.patience)}${prefs})`;

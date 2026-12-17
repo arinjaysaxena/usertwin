@@ -58,6 +58,12 @@ describe('systemPrompt', () => {
     expect(systemPrompt({ ...persona, readingStyle: 'reads-everything' }, 't')).toContain('read everything');
     expect(systemPrompt({ ...persona, techLiteracy: 'low' }, 't')).toContain('literally');
   });
+
+  it('tells a zoomed-in persona that the page looks larger, and says nothing at 100 %', () => {
+    expect(systemPrompt({ ...persona, preferences: { zoom: 2 } }, 't')).toContain('zoomed to 200%');
+    expect(systemPrompt({ ...persona, preferences: { zoom: 1 } }, 't')).not.toContain('zoomed');
+    expect(systemPrompt(persona, 't')).not.toContain('zoomed');
+  });
 });
 
 describe('buildMessages', () => {

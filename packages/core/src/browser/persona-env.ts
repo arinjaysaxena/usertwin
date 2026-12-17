@@ -29,11 +29,14 @@ const MOBILE_UA =
 /** Pure mapping from a persona's device, language and system preferences to Playwright context options. */
 export function contextOptionsFor(persona: Persona, engine: BrowserName = 'chromium'): BrowserContextOptions {
   const { viewport, touch } = persona.device;
+  const zoom = persona.preferences?.zoom ?? 1;
+  // Browser zoom shrinks the CSS viewport and magnifies it by the same factor, so the page reflows
+  // as it does for a person who zoomed in, while screenshots keep their pixel size.
   const options: BrowserContextOptions = {
-    viewport: { ...viewport },
+    viewport: { width: Math.round(viewport.width / zoom), height: Math.round(viewport.height / zoom) },
     locale: persona.language,
     hasTouch: touch,
-    deviceScaleFactor: touch ? 2 : 1,
+    deviceScaleFactor: (touch ? 2 : 1) * zoom,
   };
   // Firefox has no mobile emulation mode; touch and the viewport still apply.
   if (engine !== 'firefox') options.isMobile = touch;
