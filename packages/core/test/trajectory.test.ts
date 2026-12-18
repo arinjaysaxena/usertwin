@@ -84,6 +84,15 @@ describe('SessionRecorder', () => {
     return SessionRecorder.start(dir, { task: 'Sign up', startUrl: 'http://localhost:4000/', persona: 'novice', id, now: fixedNow });
   }
 
+  it('records whether the persona used a touch screen, and says nothing when it was not told', async () => {
+    const tapped = await SessionRecorder.start(dir, { task: 't', startUrl: 'http://localhost:4000/', persona: 'phone', id: 'phone-1', touch: true, now: fixedNow });
+    expect((await loadTrajectory(join(dir, `${tapped.id}.json`))).touch).toBe(true);
+    const clicked = await SessionRecorder.start(dir, { task: 't', startUrl: 'http://localhost:4000/', persona: 'novice', id: 'novice-1', touch: false, now: fixedNow });
+    expect((await loadTrajectory(join(dir, `${clicked.id}.json`))).touch).toBe(false);
+    const unknown = await recorder('novice-2');
+    expect('touch' in (await loadTrajectory(join(dir, `${unknown.id}.json`)))).toBe(false);
+  });
+
   it('writes a loadable trajectory after every step with screenshots beside it', async () => {
     const r = await recorder();
     expect(trajectorySchema.parse(JSON.parse(await readFile(join(dir, 'novice-abc123.json'), 'utf8'))).steps).toHaveLength(0);

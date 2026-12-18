@@ -11,6 +11,8 @@ export interface SessionInit {
   task: string;
   startUrl: string;
   persona: string;
+  /** The persona uses a touch screen. */
+  touch?: boolean;
   /** Set when this session is one task of a multi-task journey. */
   journey?: Journey;
   /** Session id; generated from the persona and a random suffix when omitted. */
@@ -50,6 +52,7 @@ export class SessionRecorder {
       task: init.task,
       startUrl: init.startUrl,
       persona: init.persona,
+      ...(init.touch === undefined ? {} : { touch: init.touch }),
       ...(init.journey ? { journey: init.journey } : {}),
       startedAt: this.now().toISOString(),
       status: 'running',

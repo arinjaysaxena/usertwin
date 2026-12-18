@@ -68,7 +68,7 @@ export async function replayRecorded(args: ReplayArgs, deps: ReplayDeps = {}): P
   try {
     const env = await openPersonaSession(browser, persona, { storageState });
     try {
-      const recorder = await SessionRecorder.start(outDir, { task: source.task, startUrl: source.startUrl, persona: persona.id, id: replayId });
+      const recorder = await SessionRecorder.start(outDir, { task: source.task, startUrl: source.startUrl, persona: persona.id, touch: persona.device.touch, id: replayId });
       result = await replaySession({ page: env.page, persona, source, recorder, ...(args.baseUrl ? { baseUrl: args.baseUrl } : {}) });
     } finally {
       await env.close();

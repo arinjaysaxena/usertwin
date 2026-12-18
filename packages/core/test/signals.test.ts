@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   countSignals,
+  DEFAULT_DETECTOR_OPTIONS as DEFAULTS,
   detectBacktracks,
   detectDeadClicks,
   detectDwell,
@@ -9,6 +10,7 @@ import {
   detectLoops,
   detectRageClicks,
   detectScrollThrash,
+  detectSmallTargets,
   detectSignals,
   type Action,
   type RecordedEffect,
@@ -215,6 +217,51 @@ describe('give up', () => {
 
   it('does not invent a step for an empty session', () => {
     expect(detectGiveUp(session([], { status: 'gave_up' }))[0]?.steps).toEqual([]);
+  });
+});
+
+describe('small targets', () => {
+  const marks = (box: { w: number; h: number }) => [
+    { mark: 0, tag: 'button', role: 'button', name: 'Close', state: {}, box: { x: 0, y: 0, ...box }, selector: '#close' },
+    { mark: 1, tag: 'a', role: 'link', name: 'Terms', state: {}, box: { x: 0, y: 0, w: 40, h: 12 }, selector: '#terms' },
+    { mark: 2, tag: 'input', role: 'textbox', name: 'Email', state: {}, box: { x: 0, y: 0, w: 200, h: 36 }, selector: '#email' },
+  ];
+  const touch = (box: { w: number; h: number }, specs: StepSpec[], over: Partial<Trajectory> = {}): Trajectory => {
+    const s = session(specs, { touch: true, ...over });
+    return { ...s, steps: s.steps.map((step) => ({ ...step, marks: marks(box) })) };
+  };
+
+  it('flags a tap on a control under 24px in either dimension, once per element, with every step', () => {
+    const s = touch({ w: 40, h: 20 }, [{ action: click(0) }, { action: click(2) }, { action: click(0), at: 9000 }]);
+    const found = detectSmallTargets(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'small_target', steps: [0, 2], weight: 2, target: { role: 'button', name: 'Close', selector: '#close' } });
+    expect(found[0]?.detail).toBe('button "Close" is 40x20px, below the 24px minimum for touch');
+  });
+
+  it('accepts controls of exactly 24px and larger', () => {
+    expect(detectSmallTargets(touch({ w: 24, h: 24 }, [{ action: click(0) }]))).toEqual([]);
+    expect(detectSmallTargets(touch({ w: 44, h: 44 }, [{ action: click(0) }]))).toEqual([]);
+  });
+
+  it('exempts links, and ignores marks that were only looked at', () => {
+    expect(detectSmallTargets(touch({ w: 44, h: 44 }, [{ action: click(1) }]))).toEqual([]);
+    expect(detectSmallTargets(touch({ w: 10, h: 10 }, [{ action: scroll('down') }]))).toEqual([]);
+  });
+
+  it('only judges touch sessions', () => {
+    const small = { w: 10, h: 10 };
+    expect(detectSmallTargets(touch(small, [{ action: click(0) }], { touch: false }))).toEqual([]);
+    const unknown = touch(small, [{ action: click(0) }]);
+    delete unknown.touch;
+    expect(detectSmallTargets(unknown)).toEqual([]);
+  });
+
+  it('keeps the same element on two pages apart and honours the size option', () => {
+    const s = touch({ w: 30, h: 30 }, [{ action: click(0), url: 'http://x/a' }, { action: click(0), url: 'http://x/b' }]);
+    expect(detectSmallTargets(s)).toEqual([]);
+    expect(detectSmallTargets(s, { ...DEFAULTS, minTargetSize: 44 }).map((x) => x.steps)).toEqual([[0], [1]]);
+    expect(detectSignals(s, { minTargetSize: 44 }).map((x) => x.kind)).toEqual(['small_target', 'small_target']);
   });
 });
 

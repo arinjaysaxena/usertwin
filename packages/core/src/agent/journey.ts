@@ -53,6 +53,7 @@ export async function runJourney(options: JourneyOptions): Promise<JourneyResult
       task,
       startUrl: index === 0 ? options.startUrl : options.page.url(),
       persona: persona.id,
+      touch: persona.device.touch,
       id: newSessionId(persona.id),
       journey: { id: journeyId, position: index + 1, of: tasks.length },
     });

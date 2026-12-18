@@ -8,6 +8,7 @@ export type SignalKind =
   | 'scroll_thrash'
   | 'error_repeat'
   | 'dwell'
+  | 'small_target'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -19,6 +20,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   scroll_thrash: 2,
   error_repeat: 3,
   dwell: 1,
+  small_target: 2,
   give_up: 5,
 };
 
@@ -46,6 +48,8 @@ export interface DetectorOptions {
   loopVisits: number;
   /** Alternating scroll actions needed to call it thrash. */
   thrashScrolls: number;
+  /** Smallest tap target, in CSS pixels, a touch persona is expected to hit (WCAG 2.5.8). */
+  minTargetSize: number;
   /** Matches think-aloud text that expresses confusion. */
   confusion: RegExp;
 }
@@ -55,6 +59,7 @@ export const DEFAULT_DETECTOR_OPTIONS: DetectorOptions = {
   rageWindowMs: 4000,
   loopVisits: 3,
   thrashScrolls: 3,
+  minTargetSize: 24,
   confusion:
     /\b(confus\w*|unclear|not sure|unsure|don'?t understand|do not understand|can'?t find|cannot find|can'?t see|no idea|where (is|do|can)|lost|stuck|hmm+|puzzl\w*|strange|weird)\b/i,
 };
@@ -224,6 +229,40 @@ export function detectDwell(session: Trajectory, options: DetectorOptions = DEFA
     .map((s) => signal('dwell', [s.index], `confused for ${String(s.durationMs)}ms (median ${String(mid)}ms): "${s.action.think_aloud}"`, targetOf(s)));
 }
 
+/** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
+const INLINE_ROLES = new Set(['link']);
+
+/**
+ * A touch persona tapped a control smaller than the minimum target size (WCAG 2.5.8, 24 by 24 CSS
+ * pixels) in either dimension. One signal per element and page, listing every tap on it. Sessions
+ * of pointer personas are never flagged: a mouse is precise enough, and recordings made before the
+ * session said whether it used touch have no answer, so they are left alone.
+ */
+export function detectSmallTargets(session: Trajectory, options: DetectorOptions = DEFAULT_DETECTOR_OPTIONS): FrictionSignal[] {
+  if (session.touch !== true) return [];
+  const groups = new Map<string, { steps: number[]; target: SignalTarget; width: number; height: number }>();
+  for (const step of session.steps) {
+    const a = step.action;
+    if (a.action !== 'click' && a.action !== 'type' && a.action !== 'select') continue;
+    const mark = step.marks.find((m) => m.mark === a.mark);
+    if (!mark || INLINE_ROLES.has(mark.role)) continue;
+    const { w, h } = mark.box;
+    if (w <= 0 || h <= 0 || Math.min(w, h) >= options.minTargetSize) continue;
+    const key = `${pathOf(step.url)}\u0000${mark.selector}`;
+    const group = groups.get(key) ?? { steps: [], target: { role: mark.role, name: mark.name, selector: mark.selector }, width: w, height: h };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal(
+      'small_target',
+      g.steps,
+      `${label(g.target)} is ${String(Math.round(g.width))}x${String(Math.round(g.height))}px, below the ${String(options.minTargetSize)}px minimum for touch`,
+      g.target,
+    ),
+  );
+}
+
 /** The session ended by giving up or by running out of budget. */
 export function detectGiveUp(session: Trajectory): FrictionSignal[] {
   const last = session.steps[session.steps.length - 1];
@@ -245,6 +284,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectScrollThrash(session, o),
     ...detectErrorRepeats(session),
     ...detectDwell(session, o),
+    ...detectSmallTargets(session, o),
     ...detectGiveUp(session),
   ].sort((a, b) => (a.steps[0] ?? 0) - (b.steps[0] ?? 0) || a.kind.localeCompare(b.kind));
 }

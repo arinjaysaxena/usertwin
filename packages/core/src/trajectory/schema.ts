@@ -85,6 +85,8 @@ export const trajectorySchema = z.object({
   task: z.string(),
   startUrl: z.string(),
   persona: z.string(),
+  /** The persona used a touch screen; set so signals that only matter for fingers can be computed from the recording alone. */
+  touch: z.boolean().optional(),
   /** Present when the session is one task of a multi-task journey. */
   journey: journeySchema.optional(),
   startedAt: z.string(),
