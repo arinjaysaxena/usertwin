@@ -64,6 +64,12 @@ describe('systemPrompt', () => {
     expect(systemPrompt({ ...persona, preferences: { zoom: 1 } }, 't')).not.toContain('zoomed');
     expect(systemPrompt(persona, 't')).not.toContain('zoomed');
   });
+
+  it('tells a keyboard-only persona that only Tab-reachable controls count', () => {
+    expect(systemPrompt({ ...persona, preferences: { keyboardOnly: true } }, 't')).toContain('Tab key');
+    expect(systemPrompt({ ...persona, preferences: { keyboardOnly: false } }, 't')).not.toContain('Tab key');
+    expect(systemPrompt(persona, 't')).not.toContain('Tab key');
+  });
 });
 
 describe('buildMessages', () => {

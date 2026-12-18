@@ -159,4 +159,81 @@ describe('executeAction', () => {
     expect(await executeAction(page, act({ action: 'give_up', reason: 'lost' }))).toEqual({ ok: true, kind: 'terminal', status: 'give_up', detail: 'lost' });
     await page.close();
   });
+
+  describe('keyboard-only', () => {
+    const keyboard = { keyboard: true };
+
+    it('reaches a control with Tab, reports the presses and sends no pointer events', async () => {
+      const page = await openHtml(
+        '<a href="#a">One</a><a href="#b">Two</a><button id="go" onclick="document.title=\'go\'" onpointerdown="document.title=\'pointer\'">Go</button>',
+      );
+      await markElements(page);
+      const out = await executeAction(page, act({ action: 'click', mark: 2 }), keyboard);
+      expect(out).toMatchObject({ ok: true, kind: 'interaction', detail: 'pressed a key on [2] after 3 Tab presses' });
+      expect(await page.title()).toBe('go');
+      await page.close();
+    });
+
+    it('starts from the top of the page every time, wherever focus was before', async () => {
+      const page = await openHtml('<button id="a">A</button><button id="b">B</button>');
+      await markElements(page);
+      await page.focus('#b');
+      const out = await executeAction(page, act({ action: 'click', mark: 1 }), keyboard);
+      expect(out).toMatchObject({ ok: true, detail: 'pressed a key on [1] after 2 Tab presses' });
+      await page.close();
+    });
+
+    it('refuses an element that cannot take focus: a click handler on a div is out of reach', async () => {
+      const page = await openHtml('<button>Ok</button><div id="d" style="cursor:pointer;padding:8px" onclick="document.title=\'div\'">Buy now</div>');
+      const { marks } = await markElements(page);
+      const target = marks.find((m) => m.name === 'Buy now')?.mark ?? -1;
+      expect(target).toBeGreaterThanOrEqual(0);
+      const out = await executeAction(page, act({ action: 'click', mark: target }), keyboard);
+      expect(out).toEqual({ ok: false, kind: 'invalid', detail: `element [${String(target)}] cannot be reached with the keyboard: it is not focusable` });
+      expect(await page.title()).toBe('');
+      await page.close();
+    });
+
+    it('uses Space for a checkbox and Enter for a link', async () => {
+      const page = await openHtml('<input id="c" type="checkbox"><a href="#next" id="l">Next</a>');
+      await markElements(page);
+      expect(await executeAction(page, act({ action: 'click', mark: 0 }), keyboard)).toMatchObject({ ok: true });
+      expect(await page.isChecked('#c')).toBe(true);
+      expect(await executeAction(page, act({ action: 'click', mark: 1 }), keyboard)).toMatchObject({ ok: true });
+      expect(page.url()).toContain('#next');
+      await page.close();
+    });
+
+    it('gives up on a control that Tab never lands on, such as behind a focus trap', async () => {
+      const page = await openHtml(
+        '<button id="trap">Trap</button><button id="out">Out</button>' +
+          '<script>document.getElementById("out").tabIndex = 0;' +
+          'document.addEventListener("focusin", function (e) { if (e.target.id === "out") document.getElementById("trap").focus(); });</script>',
+      );
+      await markElements(page);
+      const out = await executeAction(page, act({ action: 'click', mark: 1 }), keyboard);
+      expect(out).toMatchObject({ ok: false, kind: 'invalid' });
+      expect(out.detail).toMatch(/could not be reached with the Tab key after \d+ presses/);
+      await page.close();
+    });
+
+    it('types by moving focus with Tab instead of clicking', async () => {
+      const page = await openHtml('<input id="a"><input id="b" onpointerdown="document.title=\'pointer\'">');
+      await markElements(page);
+      const out = await executeAction(page, act({ action: 'type', mark: 1, text: 'Ada' }), keyboard);
+      expect(out).toMatchObject({ ok: true, detail: 'typed into [1]' });
+      expect(out).not.toHaveProperty('point');
+      expect(await page.inputValue('#b')).toBe('Ada');
+      expect(await page.title()).toBe('');
+      await page.close();
+    });
+
+    it('does not reach a disabled control', async () => {
+      const page = await openHtml('<button id="d" disabled>Off</button>');
+      await markElements(page);
+      const out = await executeAction(page, act({ action: 'click', mark: 0 }), keyboard);
+      expect(out).toMatchObject({ ok: false, kind: 'invalid' });
+      await page.close();
+    });
+  });
 });

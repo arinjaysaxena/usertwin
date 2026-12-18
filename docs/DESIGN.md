@@ -45,7 +45,7 @@ Persona settings change what the agent sees and how it is constrained:
 - **Device:** viewport and touch emulation for mobile personas.
 - **Network:** throttling through CDP for "slow 3G" personas on Chromium; on Firefox and WebKit a request-routing fallback delays each response by latency plus transfer time.
 - **Vision:** low-vision personas get a blurred, lower-contrast screenshot through CSS filters.
-- **Preferences:** optional system settings (dark mode, reduced motion, high contrast) emulated as media features, and a browser zoom (1-5x) emulated by laying the page out in a viewport divided by the zoom at a proportionally higher device scale factor.
+- **Preferences:** optional system settings (dark mode, reduced motion, high contrast) emulated as media features, and a browser zoom (1-5x) emulated by laying the page out in a viewport divided by the zoom at a proportionally higher device scale factor, and keyboard-only use (focus moves with Tab from the top of the page and Enter or Space activates, so controls the keyboard cannot reach are out of reach for that persona).
 - **Behaviour:** patience (a step and time budget before giving up), tech literacy (how literally instructions are read), reading style (skims or reads everything) and language.
 
 ### Action space

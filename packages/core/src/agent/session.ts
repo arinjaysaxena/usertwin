@@ -45,6 +45,7 @@ export async function runSession(options: SessionOptions): Promise<SessionResult
   const now = options.now ?? (() => new Date());
   const budget = Math.max(1, Math.min(options.maxSteps, persona.patience));
   const touch = persona.device.touch;
+  const keyboard = persona.preferences?.keyboardOnly === true;
   const earlier = options.earlier ?? [];
   let monitor: EffectMonitor | undefined;
 
@@ -81,7 +82,7 @@ export async function runSession(options: SessionOptions): Promise<SessionResult
 
       const terminal = action.action === 'done' || action.action === 'give_up';
       if (!terminal) await monitor.begin();
-      const outcome: ExecutionOutcome = await executeAction(page, action, { touch });
+      const outcome: ExecutionOutcome = await executeAction(page, action, { touch, keyboard });
       const effect = terminal ? undefined : await monitor.end();
       await recorder.recordStep(
         captureStep({ observation, action, outcome, ...(effect ? { effect } : {}), startedAt, durationMs: Date.now() - t0 }),

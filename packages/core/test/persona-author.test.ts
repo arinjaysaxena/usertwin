@@ -76,6 +76,13 @@ describe('validatePersona', () => {
     expect(() => validatePersona({ ...tablet, preferences: { zoom: 4 } })).toThrow(/narrower than 240 CSS pixels/);
   });
 
+  it('accepts keyboard-only use on a desktop and refuses it on a touch device', () => {
+    const typist = { ...tablet, device: { viewport: { width: 1280, height: 800 }, touch: false }, preferences: { keyboardOnly: true } };
+    expect(validatePersona(typist)).toEqual(typist);
+    expect(() => validatePersona({ ...tablet, preferences: { keyboardOnly: true } })).toThrow(/preferences\.keyboardOnly/);
+    expect(() => validatePersona({ ...typist, preferences: { keyboardOnly: 'yes' } })).toThrow(/preferences/);
+  });
+
   it('refuses ids that collide with built-ins or reserved ids', () => {
     expect(() => validatePersona({ ...tablet, id: 'novice' })).toThrow(/"novice" is already taken/);
     expect(() => validatePersona(tablet, { reservedIds: ['retired-teacher'] })).toThrow(/already taken/);
@@ -173,6 +180,8 @@ describe('custom personas in lists', () => {
     expect(describePersona({ ...tablet, preferences: { zoom: 2, highContrast: true } })).toBe(
       'retired-teacher - Retired teacher on a tablet (820x1180 touch, network none, vision normal, tech low, reads-everything, patience 12, high contrast, 200% zoom)',
     );
+    expect(describePersona({ ...tablet, preferences: { keyboardOnly: true } })).toContain('patience 12, keyboard only)');
+    expect(describePersona({ ...tablet, preferences: { keyboardOnly: false } })).toBe(describePersona(tablet));
     expect(describePersona({ ...tablet, preferences: { zoom: 1 } })).toBe(describePersona(tablet));
     expect(describePersona(tablet)).toBe('retired-teacher - Retired teacher on a tablet (820x1180 touch, network none, vision normal, tech low, reads-everything, patience 12)');
   });

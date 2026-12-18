@@ -81,3 +81,4 @@ Rules for v1:
 - [x] Show an A/B comparison in CI test views: `usertwin compare --junit <file>`
 - [x] Personas with system preferences: `preferences` (`colorScheme`, `reducedMotion`, `highContrast`) emulated as media features
 - [x] Personas that zoom in: `preferences.zoom` (1 to 5) emulates browser zoom by reflowing the page in a smaller CSS viewport, so content that does not reflow shows up in sessions
+- [x] Personas that use only the keyboard: `preferences.keyboardOnly` reaches controls with Tab and activates them with Enter or Space, so controls the keyboard cannot reach show up as out of reach

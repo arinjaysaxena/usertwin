@@ -14,6 +14,8 @@ export const preferencesSchema = z
     highContrast: z.boolean().optional(),
     /** Browser zoom as a factor: `2` is 200 %, so the page lays out in half as many CSS pixels. */
     zoom: z.number().min(1).max(5).optional(),
+    /** Uses no pointer: controls are reached with Tab and activated with Enter or Space. */
+    keyboardOnly: z.boolean().optional(),
   })
   .strict();
 

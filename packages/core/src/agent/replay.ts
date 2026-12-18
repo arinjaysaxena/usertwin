@@ -91,6 +91,7 @@ export async function replaySession(options: ReplayOptions): Promise<ReplayResul
   const { page, persona, source, recorder } = options;
   const now = options.now ?? (() => new Date());
   const touch = persona.device.touch;
+  const keyboard = persona.preferences?.keyboardOnly === true;
   const steps: ReplayStep[] = [];
   let monitor: EffectMonitor | undefined;
 
@@ -137,7 +138,7 @@ export async function replaySession(options: ReplayOptions): Promise<ReplayResul
 
       const terminal = action.action === 'done' || action.action === 'give_up';
       if (!terminal) await monitor.begin();
-      const outcome = await executeAction(page, action, { touch });
+      const outcome = await executeAction(page, action, { touch, keyboard });
       const effect = terminal ? undefined : await monitor.end();
       await recorder.recordStep(
         captureStep({ observation, action, outcome, ...(effect ? { effect } : {}), startedAt, durationMs: Date.now() - t0 }),

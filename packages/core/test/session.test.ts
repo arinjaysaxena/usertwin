@@ -89,6 +89,24 @@ describe('runSession', () => {
     expect(onDisk.status).toBe('done');
   });
 
+  it('runs a keyboard-only persona through the same flow with Tab and key presses', async () => {
+    const llm = policy((c, turn) => {
+      const steps: Action[] = [
+        say({ action: 'type', mark: c.get('Full name'), text: 'Ada Lovelace' }),
+        say({ action: 'click', mark: c.get('I accept the terms') ?? c.get('') }),
+        say({ action: 'click', mark: c.get('Continue') }),
+        say({ action: 'done', summary: 'Order placed' }),
+      ];
+      return steps[turn] ?? say({ action: 'give_up', reason: 'script ended' });
+    });
+    const persona: Persona = { ...getPersona('novice'), id: 'typist', preferences: { keyboardOnly: true } };
+    const { trajectory } = await run('disabled-button', llm, persona);
+    expect(trajectory.status).toBe('done');
+    const details = trajectory.steps.map((s) => s.outcome.detail);
+    expect(details[1]).toMatch(/^pressed a key on \[\d+\] after 3 Tab presses$/);
+    expect(trajectory.steps.every((s) => s.outcome.point === undefined)).toBe(true);
+  });
+
   it('turns clicking a disabled button into dead clicks, a rage burst and a give-up', async () => {
     const llm = policy((c, turn) =>
       turn < 3 ? say({ action: 'click', mark: c.get('Continue') }) : say({ action: 'give_up', reason: 'the button does nothing' }),

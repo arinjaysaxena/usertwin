@@ -5,6 +5,8 @@ import { REGISTRY_KEY } from './page-scripts.js';
 export interface ExecuteOptions {
   /** Use touch taps instead of mouse clicks (mobile personas). */
   touch?: boolean;
+  /** Reach and activate controls with the keyboard only (Tab, Enter, Space); no pointer events. */
+  keyboard?: boolean;
   /** How long `wait()` pauses, in milliseconds. */
   waitMs?: number;
   /** Time allowed for a back navigation, in milliseconds. */
@@ -57,6 +59,71 @@ async function pointerActivate(page: Page, point: { x: number; y: number }, touc
   else await page.mouse.click(point.x, point.y);
 }
 
+/** Upper bound on Tab presses while looking for a control, so a focus trap cannot hang a session. */
+export const MAX_TAB_PRESSES = 250;
+
+type Reached = { reached: true; presses: number } | { reached: false; presses: number; reason: 'not-focusable' | 'unreachable' };
+
+/**
+ * Move focus to `el` the way a keyboard user does: start from the top of the page and press Tab
+ * until the element has focus. An element that cannot take focus at all (a `div` with a click
+ * handler and no `tabindex`) or that Tab never lands on before focus wraps around is reported as
+ * not reachable; that is the finding, so the number of presses is returned for the step's detail.
+ */
+export async function reachByKeyboard(page: Page, el: ElementHandle): Promise<Reached> {
+  const focusable = await el.evaluate((n) => {
+    const e = n as HTMLElement;
+    return e.tabIndex >= 0 && !(e as HTMLButtonElement).disabled && e.getClientRects().length > 0;
+  });
+  if (!focusable) return { reached: false, presses: 0, reason: 'not-focusable' };
+  // Reset the sequential focus starting point to the top of the document.
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.getSelection()?.removeAllRanges();
+    document.body.setAttribute('tabindex', '-1');
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  let first: ElementHandle | undefined;
+  try {
+    for (let presses = 1; presses <= MAX_TAB_PRESSES; presses++) {
+      await page.keyboard.press('Tab');
+      if (await el.evaluate((n) => n === document.activeElement)) return { reached: true, presses };
+      const current = (await page.evaluateHandle(() => document.activeElement)).asElement();
+      if (!current) continue;
+      if (!first) {
+        first = current;
+        continue;
+      }
+      const wrapped = await first.evaluate((a, b) => a === b, current);
+      await current.dispose();
+      if (wrapped) return { reached: false, presses, reason: 'unreachable' };
+    }
+    return { reached: false, presses: MAX_TAB_PRESSES, reason: 'unreachable' };
+  } finally {
+    await first?.dispose();
+  }
+}
+
+function unreachable(mark: number, outcome: Extract<Reached, { reached: false }>): ExecutionOutcome {
+  return invalid(
+    outcome.reason === 'not-focusable'
+      ? `element [${String(mark)}] cannot be reached with the keyboard: it is not focusable`
+      : `element [${String(mark)}] could not be reached with the Tab key after ${String(outcome.presses)} presses`,
+  );
+}
+
+/** Space activates checkboxes, radios and summaries; Enter activates links and buttons. */
+async function activateByKeyboard(page: Page, el: ElementHandle): Promise<void> {
+  const useSpace = await el.evaluate((n) => {
+    if (n instanceof HTMLInputElement) return ['checkbox', 'radio'].includes(n.type);
+    const e = n as HTMLElement;
+    return e.tagName.toLowerCase() === 'summary' || e.getAttribute('role') === 'checkbox';
+  });
+  await page.keyboard.press(useSpace ? 'Space' : 'Enter');
+}
+
 /**
  * Carry out one agent action in the page. Clicks are real pointer events at the element's centre,
  * so overlays and disabled controls behave as they would for a person: the click lands, and effect
@@ -64,6 +131,7 @@ async function pointerActivate(page: Page, point: { x: number; y: number }, touc
  */
 export async function executeAction(page: Page, action: Action, options: ExecuteOptions = {}): Promise<ExecutionOutcome> {
   const touch = options.touch ?? false;
+  const keyboard = options.keyboard ?? false;
   switch (action.action) {
     case 'done':
       return { ok: true, kind: 'terminal', status: 'done', detail: action.summary };
@@ -88,6 +156,12 @@ export async function executeAction(page: Page, action: Action, options: Execute
       const el = await resolveMark(page, action.mark);
       if (!el) return invalid(unknownMark(action.mark));
       try {
+        if (keyboard) {
+          const reach = await reachByKeyboard(page, el);
+          if (!reach.reached) return unreachable(action.mark, reach);
+          await activateByKeyboard(page, el);
+          return { ok: true, kind: 'interaction', detail: `pressed a key on [${String(action.mark)}] after ${String(reach.presses)} Tab presses` };
+        }
         const point = await pointFor(el);
         if (!point) return invalid(`element [${String(action.mark)}] is not visible`);
         await pointerActivate(page, point, touch);
@@ -101,16 +175,22 @@ export async function executeAction(page: Page, action: Action, options: Execute
       if (!el) return invalid(unknownMark(action.mark));
       try {
         if (!(await isTextEntry(el))) return invalid(`element [${String(action.mark)}] is not a text field`);
-        const point = await pointFor(el);
-        if (!point) return invalid(`element [${String(action.mark)}] is not visible`);
-        await pointerActivate(page, point, touch);
+        let point: { x: number; y: number } | undefined;
+        if (keyboard) {
+          const reach = await reachByKeyboard(page, el);
+          if (!reach.reached) return unreachable(action.mark, reach);
+        } else {
+          point = await pointFor(el);
+          if (!point) return invalid(`element [${String(action.mark)}] is not visible`);
+          await pointerActivate(page, point, touch);
+        }
         await page.keyboard.press('ControlOrMeta+A');
         await page.keyboard.press('Backspace');
         const submit = action.text.endsWith('\n');
         const text = submit ? action.text.slice(0, -1) : action.text;
         if (text) await page.keyboard.type(text);
         if (submit) await page.keyboard.press('Enter');
-        return { ok: true, kind: 'interaction', detail: `typed into [${String(action.mark)}]${submit ? ' and pressed Enter' : ''}`, point };
+        return { ok: true, kind: 'interaction', detail: `typed into [${String(action.mark)}]${submit ? ' and pressed Enter' : ''}`, ...(point ? { point } : {}) };
       } finally {
         await el.dispose();
       }
@@ -121,6 +201,10 @@ export async function executeAction(page: Page, action: Action, options: Execute
       try {
         const tag = await el.evaluate((n) => (n as HTMLElement).tagName.toLowerCase());
         if (tag !== 'select') return invalid(`element [${String(action.mark)}] is not a dropdown`);
+        if (keyboard) {
+          const reach = await reachByKeyboard(page, el);
+          if (!reach.reached) return unreachable(action.mark, reach);
+        }
         const options = await el.evaluate((n) => Array.from((n as HTMLSelectElement).options, (o) => ({ label: o.label || o.text, value: o.value, disabled: o.disabled })));
         const wanted = action.option.trim().toLowerCase();
         const match = options.find((o) => !o.disabled && (o.label.trim().toLowerCase() === wanted || o.value.toLowerCase() === wanted));

@@ -43,6 +43,9 @@ export function systemPrompt(persona: Persona, task: string, earlier: readonly E
     ...(persona.preferences?.zoom !== undefined && persona.preferences.zoom > 1
       ? [`Your browser is zoomed to ${String(Math.round(persona.preferences.zoom * 100))}%: everything looks larger and the page shows less at a time.`]
       : []),
+    ...(persona.preferences?.keyboardOnly === true
+      ? ['You do not use a mouse or touch screen: you move through the page with the Tab key and press Enter or Space on the control that has focus, so anything that cannot be reached that way is out of reach for you.']
+      : []),
     `You will give up after about ${String(persona.patience)} steps if you are not getting anywhere.`,
     '',
     ...journeyLines(earlier),
