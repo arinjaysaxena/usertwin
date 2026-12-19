@@ -9,6 +9,7 @@ export type SignalKind =
   | 'error_repeat'
   | 'dwell'
   | 'small_target'
+  | 'retype'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -21,6 +22,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   error_repeat: 3,
   dwell: 1,
   small_target: 2,
+  retype: 2,
   give_up: 5,
 };
 
@@ -48,6 +50,8 @@ export interface DetectorOptions {
   loopVisits: number;
   /** Alternating scroll actions needed to call it thrash. */
   thrashScrolls: number;
+  /** Entries into one field that make it a retype. */
+  retypes: number;
   /** Smallest tap target, in CSS pixels, a touch persona is expected to hit (WCAG 2.5.8). */
   minTargetSize: number;
   /** Matches think-aloud text that expresses confusion. */
@@ -59,6 +63,7 @@ export const DEFAULT_DETECTOR_OPTIONS: DetectorOptions = {
   rageWindowMs: 4000,
   loopVisits: 3,
   thrashScrolls: 3,
+  retypes: 3,
   minTargetSize: 24,
   confusion:
     /\b(confus\w*|unclear|not sure|unsure|don'?t understand|do not understand|can'?t find|cannot find|can'?t see|no idea|where (is|do|can)|lost|stuck|hmm+|puzzl\w*|strange|weird)\b/i,
@@ -229,6 +234,28 @@ export function detectDwell(session: Trajectory, options: DetectorOptions = DEFA
     .map((s) => signal('dwell', [s.index], `confused for ${String(s.durationMs)}ms (median ${String(mid)}ms): "${s.action.think_aloud}"`, targetOf(s)));
 }
 
+/**
+ * The same field was typed into again and again on one page: the first entries did not work out
+ * (a format the field rejects, a value that was cleared) and the user kept trying. One signal per
+ * field and page, listing every entry. Entries that failed to run are not counted; they are
+ * reported as invalid actions on their own.
+ */
+export function detectRetypes(session: Trajectory, options: DetectorOptions = DEFAULT_DETECTOR_OPTIONS): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (step.action.action !== 'type' || !step.outcome.ok) continue;
+    const target = targetOf(step);
+    if (!target) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .filter((g) => g.steps.length >= options.retypes)
+    .map((g) => signal('retype', g.steps, `${label(g.target)} was typed into ${String(g.steps.length)} times`, g.target));
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -284,6 +311,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectScrollThrash(session, o),
     ...detectErrorRepeats(session),
     ...detectDwell(session, o),
+    ...detectRetypes(session, o),
     ...detectSmallTargets(session, o),
     ...detectGiveUp(session),
   ].sort((a, b) => (a.steps[0] ?? 0) - (b.steps[0] ?? 0) || a.kind.localeCompare(b.kind));

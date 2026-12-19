@@ -9,6 +9,7 @@ import {
   detectGiveUp,
   detectLoops,
   detectRageClicks,
+  detectRetypes,
   detectScrollThrash,
   detectSmallTargets,
   detectSignals,
@@ -217,6 +218,43 @@ describe('give up', () => {
 
   it('does not invent a step for an empty session', () => {
     expect(detectGiveUp(session([], { status: 'gave_up' }))[0]?.steps).toEqual([]);
+  });
+});
+
+describe('retyped fields', () => {
+  const typeInto = (mark: number, text = 'x'): Action => ({ action: 'type', mark, text, think_aloud: 'typing' });
+
+  it('flags a field typed into 3 times on one page, once, with every step', () => {
+    const s = session([
+      { action: typeInto(0, 'a') },
+      { action: click(1) },
+      { action: typeInto(0, 'ab') },
+      { action: typeInto(0, 'abc') },
+      { action: typeInto(0, 'abcd') },
+    ]);
+    const found = detectRetypes(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'retype', steps: [0, 2, 3, 4], weight: 2, target: { role: 'button', name: 'Continue', selector: '#go' } });
+    expect(found[0]?.detail).toBe('button "Continue" was typed into 4 times');
+  });
+
+  it('needs the minimum number of entries and honours the option', () => {
+    const twice = session([{ action: typeInto(0) }, { action: typeInto(0) }]);
+    expect(detectRetypes(twice)).toEqual([]);
+    expect(detectRetypes(twice, { ...DEFAULTS, retypes: 2 })).toHaveLength(1);
+    expect(detectSignals(twice, { retypes: 2 }).map((x) => x.kind)).toEqual(['retype']);
+  });
+
+  it('counts only entries that ran, and keeps fields and pages apart', () => {
+    const failed = session([{ action: typeInto(0) }, { action: typeInto(0), ok: false }, { action: typeInto(0) }]);
+    expect(detectRetypes(failed)).toEqual([]);
+    const pages = session([
+      { action: typeInto(0), url: 'http://x/a' },
+      { action: typeInto(0), url: 'http://x/b' },
+      { action: typeInto(0), url: 'http://x/a' },
+      { action: typeInto(1), url: 'http://x/a' },
+    ]);
+    expect(detectRetypes(pages)).toEqual([]);
   });
 });
 

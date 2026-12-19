@@ -162,6 +162,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   scroll_thrash: 'users scrolled up and down looking for the way forward',
   error_repeat: 'the same error appeared again',
   dwell: 'users hesitated',
+  retype: 'users typed into the same field again and again',
   small_target: 'the tap target is too small for touch',
   give_up: 'users gave up',
 };

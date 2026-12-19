@@ -67,6 +67,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 | Scroll thrash | alternating scroll directions with no other action between |
 | Error repeat | the same validation message seen twice |
 | Dwell | think-aloud mentions confusion plus an above-median step time |
+| Retype | the same field is typed into 3 or more times on one page |
 | Small target | a touch persona taps a control smaller than 24 by 24 CSS pixels (WCAG 2.5.8; links in text are exempt) |
 | Give-up | the session ends via `give_up` or by exhausting its budget |
 
