@@ -11,6 +11,7 @@ export type SignalKind =
   | 'small_target'
   | 'retype'
   | 'unlabeled'
+  | 'no_focus_indicator'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -25,6 +26,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   small_target: 2,
   retype: 2,
   unlabeled: 2,
+  no_focus_indicator: 2,
   give_up: 5,
 };
 
@@ -281,6 +283,28 @@ export function detectUnlabeled(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/**
+ * A keyboard-only persona tabbed to a control and nothing about it looked different once it had
+ * focus (no outline, shadow, border, background or colour change; WCAG 2.4.7). The browser
+ * measures this in the page while it moves focus, so the recording carries `noFocusIndicator` on
+ * the step. One signal per element and page, listing every step on it.
+ */
+export function detectNoFocusIndicator(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.outcome.noFocusIndicator !== true) continue;
+    const target = targetOf(step);
+    if (!target) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('no_focus_indicator', g.steps, `${label(g.target)} shows no visible focus indicator (${g.target.selector})`, g.target),
+  );
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -338,6 +362,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectDwell(session, o),
     ...detectRetypes(session, o),
     ...detectUnlabeled(session),
+    ...detectNoFocusIndicator(session),
     ...detectSmallTargets(session, o),
     ...detectGiveUp(session),
   ].sort((a, b) => (a.steps[0] ?? 0) - (b.steps[0] ?? 0) || a.kind.localeCompare(b.kind));

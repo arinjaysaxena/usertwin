@@ -19,7 +19,7 @@ export interface ExecuteOptions {
  * for the agent, not a crash. Real browser failures are thrown.
  */
 export type ExecutionOutcome =
-  | { ok: true; kind: 'interaction'; detail: string; point?: { x: number; y: number } }
+  | { ok: true; kind: 'interaction'; detail: string; point?: { x: number; y: number }; focusVisible?: boolean }
   | { ok: true; kind: 'scroll'; detail: string; scrollY: { before: number; after: number } }
   | { ok: true; kind: 'terminal'; detail: string; status: 'done' | 'give_up' }
   | { ok: false; kind: 'invalid'; detail: string };
@@ -62,13 +62,37 @@ async function pointerActivate(page: Page, point: { x: number; y: number }, touc
 /** Upper bound on Tab presses while looking for a control, so a focus trap cannot hang a session. */
 export const MAX_TAB_PRESSES = 250;
 
-type Reached = { reached: true; presses: number } | { reached: false; presses: number; reason: 'not-focusable' | 'unreachable' };
+type Reached = { reached: true; presses: number; focusVisible: boolean } | { reached: false; presses: number; reason: 'not-focusable' | 'unreachable' };
+
+/**
+ * A fingerprint of everything that can draw a focus indicator on an element: outline, shadow,
+ * borders, background, text colour and decoration, filter. Running transitions are finished first,
+ * so a style that fades in is read in its final state.
+ */
+function paintSignature(n: Element): string {
+  for (const a of n.getAnimations()) {
+    try {
+      a.finish();
+    } catch {
+      // an infinite animation cannot be finished; its current value is what a user sees
+    }
+  }
+  const cs = getComputedStyle(n);
+  return [
+    cs.outlineStyle, cs.outlineWidth, cs.outlineColor, cs.outlineOffset, cs.boxShadow,
+    cs.borderTopStyle, cs.borderTopWidth, cs.borderTopColor, cs.borderRightStyle, cs.borderRightWidth, cs.borderRightColor,
+    cs.borderBottomStyle, cs.borderBottomWidth, cs.borderBottomColor, cs.borderLeftStyle, cs.borderLeftWidth, cs.borderLeftColor,
+    cs.backgroundColor, cs.backgroundImage, cs.color, cs.textDecorationLine, cs.textDecorationColor, cs.filter, cs.opacity,
+  ].join('|');
+}
 
 /**
  * Move focus to `el` the way a keyboard user does: start from the top of the page and press Tab
  * until the element has focus. An element that cannot take focus at all (a `div` with a click
  * handler and no `tabindex`) or that Tab never lands on before focus wraps around is reported as
  * not reachable; that is the finding, so the number of presses is returned for the step's detail.
+ * When it is reached, `focusVisible` says whether focus changed how the element is painted (outline,
+ * shadow, border, background, colour, decoration or filter) compared with the unfocused state.
  */
 export async function reachByKeyboard(page: Page, el: ElementHandle): Promise<Reached> {
   const focusable = await el.evaluate((n) => {
@@ -85,11 +109,15 @@ export async function reachByKeyboard(page: Page, el: ElementHandle): Promise<Re
     document.body.removeAttribute('tabindex');
     (document.activeElement as HTMLElement | null)?.blur();
   });
+  const unfocused = await el.evaluate(paintSignature);
   let first: ElementHandle | undefined;
   try {
     for (let presses = 1; presses <= MAX_TAB_PRESSES; presses++) {
       await page.keyboard.press('Tab');
-      if (await el.evaluate((n) => n === document.activeElement)) return { reached: true, presses };
+      if (await el.evaluate((n) => n === document.activeElement)) {
+        const focusVisible = (await el.evaluate(paintSignature)) !== unfocused;
+        return { reached: true, presses, focusVisible };
+      }
       const current = (await page.evaluateHandle(() => document.activeElement)).asElement();
       if (!current) continue;
       if (!first) {
@@ -160,7 +188,7 @@ export async function executeAction(page: Page, action: Action, options: Execute
           const reach = await reachByKeyboard(page, el);
           if (!reach.reached) return unreachable(action.mark, reach);
           await activateByKeyboard(page, el);
-          return { ok: true, kind: 'interaction', detail: `pressed a key on [${String(action.mark)}] after ${String(reach.presses)} Tab presses` };
+          return { ok: true, kind: 'interaction', detail: `pressed a key on [${String(action.mark)}] after ${String(reach.presses)} Tab presses`, focusVisible: reach.focusVisible };
         }
         const point = await pointFor(el);
         if (!point) return invalid(`element [${String(action.mark)}] is not visible`);
@@ -176,9 +204,11 @@ export async function executeAction(page: Page, action: Action, options: Execute
       try {
         if (!(await isTextEntry(el))) return invalid(`element [${String(action.mark)}] is not a text field`);
         let point: { x: number; y: number } | undefined;
+        let focusVisible: boolean | undefined;
         if (keyboard) {
           const reach = await reachByKeyboard(page, el);
           if (!reach.reached) return unreachable(action.mark, reach);
+          focusVisible = reach.focusVisible;
         } else {
           point = await pointFor(el);
           if (!point) return invalid(`element [${String(action.mark)}] is not visible`);
@@ -190,7 +220,7 @@ export async function executeAction(page: Page, action: Action, options: Execute
         const text = submit ? action.text.slice(0, -1) : action.text;
         if (text) await page.keyboard.type(text);
         if (submit) await page.keyboard.press('Enter');
-        return { ok: true, kind: 'interaction', detail: `typed into [${String(action.mark)}]${submit ? ' and pressed Enter' : ''}`, ...(point ? { point } : {}) };
+        return { ok: true, kind: 'interaction', detail: `typed into [${String(action.mark)}]${submit ? ' and pressed Enter' : ''}`, ...(point ? { point } : {}), ...(focusVisible === undefined ? {} : { focusVisible }) };
       } finally {
         await el.dispose();
       }
@@ -201,9 +231,11 @@ export async function executeAction(page: Page, action: Action, options: Execute
       try {
         const tag = await el.evaluate((n) => (n as HTMLElement).tagName.toLowerCase());
         if (tag !== 'select') return invalid(`element [${String(action.mark)}] is not a dropdown`);
+        let focusVisible: boolean | undefined;
         if (keyboard) {
           const reach = await reachByKeyboard(page, el);
           if (!reach.reached) return unreachable(action.mark, reach);
+          focusVisible = reach.focusVisible;
         }
         const options = await el.evaluate((n) => Array.from((n as HTMLSelectElement).options, (o) => ({ label: o.label || o.text, value: o.value, disabled: o.disabled })));
         const wanted = action.option.trim().toLowerCase();
@@ -213,7 +245,7 @@ export async function executeAction(page: Page, action: Action, options: Execute
           return invalid(`no option ${JSON.stringify(action.option)} in [${String(action.mark)}]; choices: ${labels.join(', ')}`);
         }
         await el.selectOption({ value: match.value });
-        return { ok: true, kind: 'interaction', detail: `selected ${JSON.stringify(match.label)} in [${String(action.mark)}]` };
+        return { ok: true, kind: 'interaction', detail: `selected ${JSON.stringify(match.label)} in [${String(action.mark)}]`, ...(focusVisible === undefined ? {} : { focusVisible }) };
       } finally {
         await el.dispose();
       }

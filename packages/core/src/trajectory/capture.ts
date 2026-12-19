@@ -30,6 +30,7 @@ export interface CaptureInput {
 export function captureStep(input: CaptureInput): StepInput {
   const { observation, action, outcome, effect } = input;
   const point = outcome.ok && outcome.kind === 'interaction' ? outcome.point : undefined;
+  const noFocusIndicator = outcome.ok && outcome.kind === 'interaction' && outcome.focusVisible === false;
   return {
     url: observation.url,
     title: observation.title,
@@ -38,7 +39,7 @@ export function captureStep(input: CaptureInput): StepInput {
     scrollY: observation.scroll.y,
     marks: observation.marks,
     action,
-    outcome: { ok: outcome.ok, detail: outcome.detail, ...(point ? { point } : {}) },
+    outcome: { ok: outcome.ok, detail: outcome.detail, ...(point ? { point } : {}), ...(noFocusIndicator ? { noFocusIndicator } : {}) },
     ...(effect ? { effect } : {}),
     stateHash: stateHash(observation),
     startedAt: input.startedAt.toISOString(),

@@ -11,6 +11,7 @@ import {
   detectRageClicks,
   detectRetypes,
   detectScrollThrash,
+  detectNoFocusIndicator,
   detectSmallTargets,
   detectSignals,
   detectUnlabeled,
@@ -299,6 +300,29 @@ describe('unlabeled controls', () => {
     const s = unnamed(session([{ action: click(0), url: 'http://x/a' }, { action: click(0), url: 'http://x/b' }]));
     expect(detectUnlabeled(s)).toHaveLength(2);
     expect(detectSignals(unnamed(session([{ action: click(0) }]))).map((x) => x.kind)).toEqual(['unlabeled']);
+  });
+});
+
+describe('missing focus indicators', () => {
+  const unfocused = (s: Trajectory, flagged: number[]): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => (flagged.includes(step.index) ? { ...step, outcome: { ...step.outcome, noFocusIndicator: true } } : step)),
+  });
+
+  it('flags a control focused with Tab that showed no indicator, once per element with every step', () => {
+    const s = unfocused(session([{ action: click(0) }, { action: click(1) }, { action: click(0) }]), [0, 2]);
+    const found = detectNoFocusIndicator(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'no_focus_indicator', steps: [0, 2], weight: 2, target: { role: 'button', name: 'Continue', selector: '#go' } });
+    expect(found[0]?.detail).toBe('button "Continue" shows no visible focus indicator (#go)');
+  });
+
+  it('ignores steps without the measurement, failed steps and keeps pages apart', () => {
+    expect(detectNoFocusIndicator(session([{ action: click(0) }]))).toEqual([]);
+    expect(detectNoFocusIndicator(unfocused(session([{ action: click(0), ok: false }]), [0]))).toEqual([]);
+    const s = unfocused(session([{ action: click(0), url: 'http://x/a' }, { action: click(0), url: 'http://x/b' }]), [0, 1]);
+    expect(detectNoFocusIndicator(s)).toHaveLength(2);
+    expect(detectSignals(unfocused(session([{ action: click(0) }]), [0])).map((x) => x.kind)).toEqual(['no_focus_indicator']);
   });
 });
 

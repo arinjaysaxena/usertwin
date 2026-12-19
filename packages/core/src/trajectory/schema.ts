@@ -48,6 +48,8 @@ export const stepOutcomeSchema = z.object({
   ok: z.boolean(),
   detail: z.string(),
   point: z.object({ x: z.number(), y: z.number() }).optional(),
+  /** Set to true when a keyboard-only step focused the control with Tab and nothing about it looked different. */
+  noFocusIndicator: z.boolean().optional(),
 });
 
 export const stepSchema = z.object({

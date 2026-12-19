@@ -73,6 +73,10 @@ describe('captureStep', () => {
     expect(hit.outcome).toEqual({ ok: true, detail: 'clicked', point: { x: 5, y: 6 } });
     expect(hit.durationMs).toBe(13);
     expect(hit.scrollY).toBe(40);
+    const blind = captureStep({ ...base, outcome: { ok: true, kind: 'interaction', detail: 'pressed', focusVisible: false } });
+    expect(blind.outcome).toEqual({ ok: true, detail: 'pressed', noFocusIndicator: true });
+    const seen = captureStep({ ...base, outcome: { ok: true, kind: 'interaction', detail: 'pressed', focusVisible: true } });
+    expect(seen.outcome).toEqual({ ok: true, detail: 'pressed' });
     const bad = captureStep({ ...base, outcome: { ok: false, kind: 'invalid', detail: 'stale mark' } });
     expect(bad.outcome).toEqual({ ok: false, detail: 'stale mark' });
     expect(bad.effect).toBeUndefined();

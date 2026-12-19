@@ -228,6 +228,36 @@ describe('executeAction', () => {
       await page.close();
     });
 
+    it('measures whether focus is visible: a default ring, a custom outline and a background change all count', async () => {
+      const page = await openHtml(
+        '<style>#c{outline:none}#c:focus{outline:2px solid red}#d{outline:none}#d:focus{background:yellow}#e{outline:none;transition:background .2s}#e:focus{background:#0a0}</style>' +
+          '<button id="a">Default</button><button id="c">Custom</button><button id="d">Bg</button><button id="e">Fade</button>',
+      );
+      await markElements(page);
+      for (const mark of [0, 1, 2, 3]) {
+        expect(await executeAction(page, act({ action: 'click', mark }), keyboard)).toMatchObject({ ok: true, focusVisible: true });
+      }
+      await page.close();
+    });
+
+    it('reports a control whose focus indicator was removed, for clicks, typing and selects', async () => {
+      const page = await openHtml(
+        '<style>button,input,select{outline:none;box-shadow:none}</style><button>Go</button><input aria-label="Name"><select aria-label="Pick"><option>a</option></select>',
+      );
+      await markElements(page);
+      expect(await executeAction(page, act({ action: 'click', mark: 0 }), keyboard)).toMatchObject({ ok: true, focusVisible: false });
+      expect(await executeAction(page, act({ action: 'type', mark: 1, text: 'x' }), keyboard)).toMatchObject({ ok: true, focusVisible: false });
+      expect(await executeAction(page, act({ action: 'select', mark: 2, option: 'a' }), keyboard)).toMatchObject({ ok: true, focusVisible: false });
+      await page.close();
+    });
+
+    it('says nothing about focus when the persona uses a pointer', async () => {
+      const page = await openHtml('<style>button{outline:none}</style><button>Go</button>');
+      await markElements(page);
+      expect(await executeAction(page, act({ action: 'click', mark: 0 }))).not.toHaveProperty('focusVisible');
+      await page.close();
+    });
+
     it('does not reach a disabled control', async () => {
       const page = await openHtml('<button id="d" disabled>Off</button>');
       await markElements(page);

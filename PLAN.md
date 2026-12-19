@@ -85,3 +85,4 @@ Rules for v1:
 - [x] Flag tap targets too small for touch: a `small_target` friction signal for touch personas (WCAG 2.5.8, 24 by 24 CSS pixels)
 - [x] Flag fields that are typed into again and again: a `retype` friction signal
 - [x] Flag controls with no accessible name: an `unlabeled` friction signal for a control that is clicked, typed into or selected without a label, text, alt text or title (WCAG 4.1.2, 2.5.3)
+- [x] Flag controls that show no focus indicator: a `no_focus_indicator` friction signal for keyboard-only personas (WCAG 2.4.7)
