@@ -10,6 +10,7 @@ export type SignalKind =
   | 'dwell'
   | 'small_target'
   | 'retype'
+  | 'unlabeled'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -23,6 +24,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   dwell: 1,
   small_target: 2,
   retype: 2,
+  unlabeled: 2,
   give_up: 5,
 };
 
@@ -256,6 +258,29 @@ export function detectRetypes(session: Trajectory, options: DetectorOptions = DE
     .map((g) => signal('retype', g.steps, `${label(g.target)} was typed into ${String(g.steps.length)} times`, g.target));
 }
 
+/**
+ * A control was clicked, typed into or selected although it has no accessible name: no label, no
+ * text, no alt text, no title. A screen reader announces it as just "button" or "edit text", and
+ * speech-control users have nothing to say to reach it (WCAG 4.1.2, 2.5.3). One signal per
+ * element and page, listing every step on it. Elements without a role of their own (clickable
+ * containers) are left out, since the missing name is not their only problem.
+ */
+export function detectUnlabeled(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok) continue;
+    const target = targetOf(step);
+    if (target?.name.trim() !== '' || target.role === 'generic') continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('unlabeled', g.steps, `${label(g.target)} has no accessible name (${g.target.selector})`, g.target),
+  );
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -312,6 +337,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectErrorRepeats(session),
     ...detectDwell(session, o),
     ...detectRetypes(session, o),
+    ...detectUnlabeled(session),
     ...detectSmallTargets(session, o),
     ...detectGiveUp(session),
   ].sort((a, b) => (a.steps[0] ?? 0) - (b.steps[0] ?? 0) || a.kind.localeCompare(b.kind));

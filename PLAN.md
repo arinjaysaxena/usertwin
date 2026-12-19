@@ -84,3 +84,4 @@ Rules for v1:
 - [x] Personas that use only the keyboard: `preferences.keyboardOnly` reaches controls with Tab and activates them with Enter or Space, so controls the keyboard cannot reach show up as out of reach
 - [x] Flag tap targets too small for touch: a `small_target` friction signal for touch personas (WCAG 2.5.8, 24 by 24 CSS pixels)
 - [x] Flag fields that are typed into again and again: a `retype` friction signal
+- [x] Flag controls with no accessible name: an `unlabeled` friction signal for a control that is clicked, typed into or selected without a label, text, alt text or title (WCAG 4.1.2, 2.5.3)

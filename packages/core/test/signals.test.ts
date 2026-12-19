@@ -13,6 +13,7 @@ import {
   detectScrollThrash,
   detectSmallTargets,
   detectSignals,
+  detectUnlabeled,
   type Action,
   type RecordedEffect,
   type Trajectory,
@@ -255,6 +256,49 @@ describe('retyped fields', () => {
       { action: typeInto(1), url: 'http://x/a' },
     ]);
     expect(detectRetypes(pages)).toEqual([]);
+  });
+});
+
+describe('unlabeled controls', () => {
+  const unnamed = (s: Trajectory, name = '', role = 'button'): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({
+      ...step,
+      marks: step.marks.map((m) => (m.mark === 0 ? { ...m, name, role } : m)),
+    })),
+  });
+
+  it('flags a control without an accessible name once per element, with every step', () => {
+    const s = unnamed(session([{ action: click(0) }, { action: click(1) }, { action: click(0) }]));
+    const found = detectUnlabeled(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'unlabeled', steps: [0, 2], weight: 2, target: { role: 'button', name: '', selector: '#go' } });
+    expect(found[0]?.detail).toBe('button has no accessible name (#go)');
+  });
+
+  it('covers typing and selecting, and treats whitespace as no name', () => {
+    const s = unnamed(
+      session([
+        { action: { action: 'type', mark: 0, text: 'a', think_aloud: 't' } },
+        { action: { action: 'select', mark: 0, option: 'b', think_aloud: 't' } },
+      ]),
+      '  ',
+      'textbox',
+    );
+    expect(detectUnlabeled(s)[0]).toMatchObject({ steps: [0, 1], target: { role: 'textbox' } });
+  });
+
+  it('ignores named controls, clickable containers, failed steps and controls that were never used', () => {
+    expect(detectUnlabeled(session([{ action: click(0) }]))).toEqual([]);
+    expect(detectUnlabeled(unnamed(session([{ action: click(0) }]), '', 'generic'))).toEqual([]);
+    expect(detectUnlabeled(unnamed(session([{ action: click(0), ok: false }])))).toEqual([]);
+    expect(detectUnlabeled(unnamed(session([{ action: click(1) }])))).toEqual([]);
+  });
+
+  it('keeps pages apart and is part of the session signals', () => {
+    const s = unnamed(session([{ action: click(0), url: 'http://x/a' }, { action: click(0), url: 'http://x/b' }]));
+    expect(detectUnlabeled(s)).toHaveLength(2);
+    expect(detectSignals(unnamed(session([{ action: click(0) }]))).map((x) => x.kind)).toEqual(['unlabeled']);
   });
 });
 
