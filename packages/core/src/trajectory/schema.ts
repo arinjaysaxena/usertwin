@@ -25,6 +25,8 @@ export const recordedMarkSchema = z.object({
   box: markBox,
   selector: z.string(),
   href: z.string().optional(),
+  contrast: z.number().positive().optional(),
+  largeText: z.boolean().optional(),
 });
 
 export const effectSchema = z.object({

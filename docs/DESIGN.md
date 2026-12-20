@@ -70,6 +70,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 | Retype | the same field is typed into 3 or more times on one page |
 | Unlabeled | a control is clicked, typed into or selected although it has no accessible name (WCAG 4.1.2, 2.5.3) |
 | No focus indicator | a keyboard-only persona tabs to a control and nothing about it looks different once it has focus (WCAG 2.4.7) |
+| Low contrast | a control is clicked, typed into or selected although its text has less than 4.5:1 contrast (3:1 for large text) against its background (WCAG 1.4.3) |
 | Small target | a touch persona taps a control smaller than 24 by 24 CSS pixels (WCAG 2.5.8; links in text are exempt) |
 | Give-up | the session ends via `give_up` or by exhausting its budget |
 

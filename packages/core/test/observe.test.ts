@@ -128,3 +128,49 @@ describe('observe', () => {
     await page.close();
   });
 });
+
+describe('text contrast of marks', () => {
+  async function measure(html: string) {
+    const page = await browser.newPage();
+    await page.setContent(html);
+    const { marks } = await markElements(page);
+    await page.close();
+    return marks;
+  }
+
+  it('measures text against its own and its ancestors\' backgrounds', async () => {
+    const marks = await measure(
+      '<button style="color:#fff;background:#000">Black</button>' +
+        '<div style="background:#ffffff"><button style="color:#777;background:transparent">Grey</button></div>' +
+        '<div style="background:#000"><button style="color:#000;background:transparent">Same</button></div>',
+    );
+    expect(marks[0]?.contrast).toBe(21);
+    expect(marks[1]?.contrast).toBeCloseTo(4.47, 1);
+    expect(marks[2]?.contrast).toBe(1);
+  });
+
+  it('blends translucent colours and opacity, and defaults the page to white', async () => {
+    const marks = await measure(
+      '<button style="color:#000;background:transparent;opacity:.5">Faint</button>' +
+        '<button style="color:rgba(0,0,0,.5);background:#fff">Half</button>',
+    );
+    expect(marks[0]?.contrast).toBeGreaterThan(3.9);
+    expect(marks[0]?.contrast).toBeLessThan(4.3);
+    expect(marks[1]?.contrast).toBeCloseTo(marks[0]?.contrast ?? 0, 0);
+  });
+
+  it('says nothing when it cannot know: images, gradients, empty and non-text controls', async () => {
+    const marks = await measure(
+      '<button style="color:#fff;background-image:linear-gradient(red,blue)">Grad</button>' +
+        '<input aria-label="Empty"><input type="checkbox" aria-label="Tick"><button aria-label="Icon"></button>',
+    );
+    expect(marks.map((m) => m.contrast)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it('marks large text: 24px, or 18.66px bold', async () => {
+    const marks = await measure(
+      '<button style="font-size:24px">A</button><button style="font-size:19px;font-weight:700">B</button><button style="font-size:19px">C</button>',
+    );
+    expect(marks.map((m) => m.largeText)).toEqual([true, true, undefined]);
+  });
+});

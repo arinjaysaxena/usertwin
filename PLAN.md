@@ -86,3 +86,4 @@ Rules for v1:
 - [x] Flag fields that are typed into again and again: a `retype` friction signal
 - [x] Flag controls with no accessible name: an `unlabeled` friction signal for a control that is clicked, typed into or selected without a label, text, alt text or title (WCAG 4.1.2, 2.5.3)
 - [x] Flag controls that show no focus indicator: a `no_focus_indicator` friction signal for keyboard-only personas (WCAG 2.4.7)
+- [x] Flag text too faint to read: a `low_contrast` friction signal for a control that is used although its text is under 4.5:1 (3:1 for large text) against its background (WCAG 1.4.3)

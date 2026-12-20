@@ -34,6 +34,10 @@ export interface MarkedElement {
   /** Stable CSS path (ids and data attributes win over structural position). */
   selector: string;
   href?: string;
+  /** Contrast ratio of the control's text against its background (floored to two decimals), when it could be measured. */
+  contrast?: number;
+  /** The text is large by WCAG (24px, or 18.66px and bold), so 3:1 is enough. */
+  largeText?: boolean;
 }
 
 export interface MarkScan {
@@ -215,6 +219,71 @@ export function scanMarksInPage(args: {
     return parts.join(' > ');
   }
 
+  type Rgba = [number, number, number, number];
+
+  function parseColor(value: string): Rgba | undefined {
+    const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(value.trim());
+    if (!m) return undefined;
+    const alpha = m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+    return [Number(m[1]), Number(m[2]), Number(m[3]), alpha];
+  }
+
+  function over(top: Rgba, bottom: Rgba): Rgba {
+    const a = top[3] + bottom[3] * (1 - top[3]);
+    if (a === 0) return [0, 0, 0, 0];
+    const mix = (i: 0 | 1 | 2) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a;
+    return [mix(0), mix(1), mix(2), a];
+  }
+
+  function luminance(c: Rgba): number {
+    const [r, g, b] = [c[0], c[1], c[2]].map((v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  /**
+   * Contrast of the text a control shows against what is behind it: the element's colour (with the
+   * opacity of it and its ancestors) over the backgrounds of it and its ancestors, down to the page.
+   * A background image or gradient anywhere before an opaque colour makes the answer unknown.
+   */
+  function measureContrast(el: Element): { contrast: number; largeText: boolean } | undefined {
+    const tag = el.tagName.toLowerCase();
+    const control = el as HTMLInputElement;
+    if (tag === 'input') {
+      const type = (control.type || 'text').toLowerCase();
+      if (['checkbox', 'radio', 'range', 'file', 'color', 'image'].includes(type)) return undefined;
+      if (!control.value) return undefined;
+    } else if (tag === 'textarea') {
+      if (!control.value) return undefined;
+    } else if (text(el) === '') {
+      return undefined;
+    }
+    const style = getComputedStyle(el);
+    const fg = parseColor(style.color);
+    if (!fg) return undefined;
+    let opacity = 1;
+    let backdrop: Rgba = [0, 0, 0, 0];
+    for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+      const cs = getComputedStyle(cur);
+      opacity *= parseFloat(cs.opacity);
+      if (backdrop[3] >= 1) continue;
+      if (cs.backgroundImage !== 'none') return undefined;
+      const bg = parseColor(cs.backgroundColor);
+      if (!bg) return undefined;
+      if (bg[3] > 0) backdrop = over(backdrop, bg);
+    }
+    const page = over(backdrop, [255, 255, 255, 1]);
+    const text0 = over([fg[0], fg[1], fg[2], fg[3] * opacity], page);
+    const a = luminance(text0);
+    const b = luminance(page);
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const px = parseFloat(style.fontSize);
+    const bold = parseInt(style.fontWeight, 10) >= 700 || style.fontWeight === 'bold';
+    return { contrast: Math.floor(ratio * 100) / 100, largeText: px >= 24 || (px >= 18.66 && bold) };
+  }
+
   const visible: { el: Element; rect: DOMRect }[] = [];
   let offscreen = 0;
   for (const el of Array.from(document.querySelectorAll(SELECTOR))) {
@@ -244,6 +313,11 @@ export function scanMarksInPage(args: {
       selector: cssPath(el),
     };
     if (href !== null) out.href = href;
+    const measured = measureContrast(el);
+    if (measured) {
+      out.contrast = measured.contrast;
+      if (measured.largeText) out.largeText = true;
+    }
     return out;
   });
 

@@ -165,6 +165,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   retype: 'users typed into the same field again and again',
   unlabeled: 'the control has no accessible name',
   no_focus_indicator: 'the keyboard focus is not visible',
+  low_contrast: 'the text has too little contrast',
   small_target: 'the tap target is too small for touch',
   give_up: 'users gave up',
 };

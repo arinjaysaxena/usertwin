@@ -10,6 +10,7 @@ import {
   detectLoops,
   detectRageClicks,
   detectRetypes,
+  detectLowContrast,
   detectScrollThrash,
   detectNoFocusIndicator,
   detectSmallTargets,
@@ -323,6 +324,37 @@ describe('missing focus indicators', () => {
     const s = unfocused(session([{ action: click(0), url: 'http://x/a' }, { action: click(0), url: 'http://x/b' }]), [0, 1]);
     expect(detectNoFocusIndicator(s)).toHaveLength(2);
     expect(detectSignals(unfocused(session([{ action: click(0) }]), [0])).map((x) => x.kind)).toEqual(['no_focus_indicator']);
+  });
+});
+
+describe('low contrast', () => {
+  const withContrast = (specs: StepSpec[], mark: Record<string, unknown>): Trajectory => {
+    const s = session(specs);
+    const base = { mark: 0, tag: 'button', role: 'button', name: 'Continue', state: {}, box: { x: 0, y: 0, w: 80, h: 30 }, selector: '#go' };
+    return { ...s, steps: s.steps.map((step) => ({ ...step, marks: [{ ...base, ...mark }] })) };
+  };
+
+  it('flags a used control whose text is under 4.5:1, once per element with every step', () => {
+    const found = detectLowContrast(withContrast([{ action: click(0) }, { action: click(0), at: 9000 }], { contrast: 2.85 }));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'low_contrast', steps: [0, 1], weight: 2, target: { role: 'button', name: 'Continue', selector: '#go' } });
+    expect(found[0]?.detail).toBe('button "Continue" has text contrast 2.85:1, below the 4.5:1 minimum');
+  });
+
+  it('accepts exactly the minimum and applies 3:1 to large text', () => {
+    expect(detectLowContrast(withContrast([{ action: click(0) }], { contrast: 4.5 }))).toEqual([]);
+    expect(detectLowContrast(withContrast([{ action: click(0) }], { contrast: 3.2, largeText: true }))).toEqual([]);
+    expect(detectLowContrast(withContrast([{ action: click(0) }], { contrast: 2.9, largeText: true }))[0]?.detail).toContain('below the 3:1 minimum');
+  });
+
+  it('skips unmeasured, disabled and failed steps, and honours the options', () => {
+    expect(detectLowContrast(withContrast([{ action: click(0) }], {}))).toEqual([]);
+    expect(detectLowContrast(withContrast([{ action: click(0) }], { contrast: 1.2, state: { disabled: true } }))).toEqual([]);
+    expect(detectLowContrast(withContrast([{ action: click(0), ok: false }], { contrast: 1.2 }))).toEqual([]);
+    expect(detectLowContrast(withContrast([{ action: scroll('down') }], { contrast: 1.2 }))).toEqual([]);
+    const s = withContrast([{ action: click(0) }], { contrast: 5 });
+    expect(detectLowContrast(s, { ...DEFAULTS, minContrast: 7 })).toHaveLength(1);
+    expect(detectSignals(withContrast([{ action: click(0) }], { contrast: 2 })).map((x) => x.kind)).toEqual(['low_contrast']);
   });
 });
 
