@@ -16,6 +16,8 @@ import {
   detectSmallTargets,
   detectSignals,
   detectUnlabeled,
+  detectVagueLinks,
+  isVagueLinkText,
   type Action,
   type RecordedEffect,
   type Trajectory,
@@ -355,6 +357,41 @@ describe('low contrast', () => {
     const s = withContrast([{ action: click(0) }], { contrast: 5 });
     expect(detectLowContrast(s, { ...DEFAULTS, minContrast: 7 })).toHaveLength(1);
     expect(detectSignals(withContrast([{ action: click(0) }], { contrast: 2 })).map((x) => x.kind)).toEqual(['low_contrast']);
+  });
+});
+
+describe('vague links', () => {
+  const linkNamed = (s: Trajectory, name: string): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks: step.marks.map((m) => (m.mark === 1 ? { ...m, name } : m)) })),
+  });
+
+  it('recognises stock phrases regardless of case, punctuation and spacing', () => {
+    for (const name of ['Click here', 'READ MORE', 'Learn more...', 'more \u2192', '  Here. ', 'Read   more']) {
+      expect(isVagueLinkText(name)).toBe(true);
+    }
+    for (const name of ['', 'Pricing', 'Read more about shipping', 'Home']) expect(isVagueLinkText(name)).toBe(false);
+  });
+
+  it('flags a followed link with a stock text once per element, with every step', () => {
+    const s = linkNamed(session([{ action: click(1) }, { action: click(0) }, { action: click(1) }]), 'Click here');
+    const found = detectVagueLinks(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'vague_link', steps: [0, 2], weight: 1, target: { role: 'link', name: 'Click here', selector: '#home' } });
+    expect(found[0]?.detail).toBe('link "Click here" does not say where it leads (#home)');
+  });
+
+  it('ignores descriptive links, buttons with stock text, failed steps and links never followed', () => {
+    expect(detectVagueLinks(session([{ action: click(1) }]))).toEqual([]);
+    expect(detectVagueLinks(linkNamed(session([{ action: click(0) }]), 'Click here'))).toEqual([]);
+    expect(detectVagueLinks(linkNamed(session([{ action: click(1), ok: false }]), 'Click here'))).toEqual([]);
+    expect(detectVagueLinks(linkNamed(session([{ action: click(0) }]), 'More'))).toEqual([]);
+  });
+
+  it('keeps pages apart and is part of the session signals', () => {
+    const s = linkNamed(session([{ action: click(1), url: 'http://x/a' }, { action: click(1), url: 'http://x/b' }]), 'More');
+    expect(detectVagueLinks(s)).toHaveLength(2);
+    expect(detectSignals(linkNamed(session([{ action: click(1) }]), 'More')).map((x) => x.kind)).toEqual(['vague_link']);
   });
 });
 

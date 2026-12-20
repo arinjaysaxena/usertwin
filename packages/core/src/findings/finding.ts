@@ -166,6 +166,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   unlabeled: 'the control has no accessible name',
   no_focus_indicator: 'the keyboard focus is not visible',
   low_contrast: 'the text has too little contrast',
+  vague_link: 'the link text does not say where it leads',
   small_target: 'the tap target is too small for touch',
   give_up: 'users gave up',
 };

@@ -13,6 +13,7 @@ export type SignalKind =
   | 'unlabeled'
   | 'no_focus_indicator'
   | 'low_contrast'
+  | 'vague_link'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -29,6 +30,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   unlabeled: 2,
   no_focus_indicator: 2,
   low_contrast: 2,
+  vague_link: 1,
   give_up: 5,
 };
 
@@ -349,6 +351,59 @@ export function detectLowContrast(session: Trajectory, options: DetectorOptions 
   );
 }
 
+/** Link texts that say nothing about where the link goes, compared after normalising (see `isVagueLinkText`). */
+const VAGUE_LINK_TEXTS = new Set([
+  'here',
+  'click here',
+  'click',
+  'tap here',
+  'link',
+  'this link',
+  'more',
+  'read more',
+  'learn more',
+  'more info',
+  'more information',
+  'more details',
+  'details',
+  'continue reading',
+  'see more',
+  'see details',
+]);
+
+/** True when a link's name is a stock phrase such as "click here" or "read more". */
+export function isVagueLinkText(name: string): boolean {
+  const text = name
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return VAGUE_LINK_TEXTS.has(text);
+}
+
+/**
+ * A link was followed although its text is a stock phrase ("click here", "read more") that says
+ * nothing about the destination. Screen-reader users list links out of context and cannot tell
+ * such links apart (WCAG 2.4.4). One signal per element and page, listing every click on it.
+ * Only links count, and only the link's own name: a surrounding sentence or an `aria-describedby`
+ * that would give it context is not seen, so the weight is low.
+ */
+export function detectVagueLinks(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (target?.role !== 'link' || !isVagueLinkText(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('vague_link', g.steps, `${label(g.target)} does not say where it leads (${g.target.selector})`, g.target),
+  );
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -406,6 +461,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectDwell(session, o),
     ...detectRetypes(session, o),
     ...detectUnlabeled(session),
+    ...detectVagueLinks(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
     ...detectSmallTargets(session, o),
