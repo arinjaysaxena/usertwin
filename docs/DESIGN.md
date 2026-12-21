@@ -61,6 +61,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 | Signal | Definition |
 |---|---|
 | Dead click | a click with no observable effect |
+| Disabled click | a click lands on a control that is disabled (`disabled` or `aria-disabled`); reported instead of a dead click |
 | Rage click | 3+ clicks on the same element within a few seconds |
 | Backtrack | `back()`, or returning to a previously visited URL state |
 | Loop | the same (URL, DOM-hash) state visited 3+ times |

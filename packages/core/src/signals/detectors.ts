@@ -15,6 +15,7 @@ export type SignalKind =
   | 'low_contrast'
   | 'vague_link'
   | 'ambiguous_link'
+  | 'disabled_click'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -33,6 +34,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   low_contrast: 2,
   vague_link: 1,
   ambiguous_link: 1,
+  disabled_click: 2,
   give_up: 5,
 };
 
@@ -110,11 +112,19 @@ function pathOf(url: string): string {
   }
 }
 
+/** True when the element a click pointed at was disabled (`disabled` or `aria-disabled`) on that step. */
+function isDisabledTarget(step: TrajectoryStep): boolean {
+  const a = step.action;
+  if (a.action !== 'click') return false;
+  return step.marks.find((m) => m.mark === a.mark)?.state.disabled === true;
+}
+
 /** A click that landed (the action ran) but changed nothing a user could see or that left the browser. */
 export function detectDeadClicks(session: Trajectory): FrictionSignal[] {
   const out: FrictionSignal[] = [];
   for (const step of session.steps) {
     if (step.action.action !== 'click' || !step.outcome.ok || step.effect?.kind !== 'none') continue;
+    if (isDisabledTarget(step)) continue; // reported as `disabled_click`
     const target = targetOf(step);
     out.push(signal('dead_click', [step.index], `click on ${label(target)} had no observable effect`, target));
   }
@@ -466,6 +476,27 @@ export function detectAmbiguousLinks(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/**
+ * A click landed on a control that was disabled, so the person tried something the page had
+ * switched off, most often a submit button that gives no reason it is unavailable. It is reported
+ * instead of `dead_click`, never as well. One signal per element and page, listing every click.
+ */
+export function detectDisabledClicks(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || !isDisabledTarget(step)) continue;
+    const target = targetOf(step);
+    if (!target) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('disabled_click', g.steps, `${label(g.target)} was clicked while disabled (${g.target.selector})`, g.target),
+  );
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -525,6 +556,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectUnlabeled(session),
     ...detectVagueLinks(session),
     ...detectAmbiguousLinks(session),
+    ...detectDisabledClicks(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
     ...detectSmallTargets(session, o),

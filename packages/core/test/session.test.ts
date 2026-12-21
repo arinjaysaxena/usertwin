@@ -107,14 +107,15 @@ describe('runSession', () => {
     expect(trajectory.steps.every((s) => s.outcome.point === undefined)).toBe(true);
   });
 
-  it('turns clicking a disabled button into dead clicks, a rage burst and a give-up', async () => {
+  it('turns clicking a disabled button into disabled clicks, a rage burst and a give-up', async () => {
     const llm = policy((c, turn) =>
       turn < 3 ? say({ action: 'click', mark: c.get('Continue') }) : say({ action: 'give_up', reason: 'the button does nothing' }),
     );
     const { trajectory, signals } = await run('disabled-button', llm);
     expect(trajectory.status).toBe('gave_up');
     const kinds = new Set(signals.map((s) => s.kind));
-    expect(kinds).toContain('dead_click');
+    expect(kinds).toContain('disabled_click');
+    expect(kinds).not.toContain('dead_click');
     expect(kinds).toContain('rage_click');
     expect(kinds).toContain('give_up');
     expect(trajectory.steps.slice(0, 3).every((s) => s.effect?.kind === 'none')).toBe(true);

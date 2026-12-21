@@ -168,6 +168,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   low_contrast: 'the text has too little contrast',
   vague_link: 'the link text does not say where it leads',
   ambiguous_link: 'the link text is shared with links that go elsewhere',
+  disabled_click: 'the control is disabled and gives no way forward',
   small_target: 'the tap target is too small for touch',
   give_up: 'users gave up',
 };

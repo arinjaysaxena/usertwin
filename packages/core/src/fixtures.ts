@@ -6,7 +6,7 @@ export const flawSchema = z.object({
   id: z.string().min(1),
   kind: z.enum(['below-the-fold', 'late-validation', 'unexplained-disabled', 'low-contrast']),
   description: z.string().min(1),
-  expectedSignals: z.array(z.enum(['dead-click', 'rage-click', 'backtrack', 'loop', 'scroll-thrash', 'error-repeat', 'dwell', 'give-up'])).min(1),
+  expectedSignals: z.array(z.enum(['dead-click', 'disabled-click', 'rage-click', 'backtrack', 'loop', 'scroll-thrash', 'error-repeat', 'dwell', 'give-up'])).min(1),
   colors: z.object({ foreground: z.string(), background: z.string() }).optional(),
   axeRule: z.string().optional(),
 });

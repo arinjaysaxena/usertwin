@@ -175,7 +175,7 @@
     },
     "signalKinds": [
       "rage_click",
-      "dead_click"
+      "disabled_click"
     ],
     "sessionsAffected": 2,
     "sessionsTotal": 2,
@@ -189,8 +189,8 @@
         "sessionId": "novice-golden",
         "persona": "novice",
         "step": 0,
-        "signal": "dead_click",
-        "detail": "click on button \"Continue\" had no observable effect",
+        "signal": "disabled_click",
+        "detail": "button \"Continue\" was clicked while disabled (button#continue)",
         "screenshot": "novice-golden/step-000.png"
       },
       {
@@ -205,8 +205,8 @@
         "sessionId": "novice-golden",
         "persona": "novice",
         "step": 1,
-        "signal": "dead_click",
-        "detail": "click on button \"Continue\" had no observable effect",
+        "signal": "disabled_click",
+        "detail": "button \"Continue\" was clicked while disabled (button#continue)",
         "screenshot": "novice-golden/step-001.png"
       },
       {
@@ -221,8 +221,8 @@
         "sessionId": "novice-golden",
         "persona": "novice",
         "step": 2,
-        "signal": "dead_click",
-        "detail": "click on button \"Continue\" had no observable effect",
+        "signal": "disabled_click",
+        "detail": "button \"Continue\" was clicked while disabled (button#continue)",
         "screenshot": "novice-golden/step-002.png"
       },
       {
@@ -237,8 +237,8 @@
         "sessionId": "skimmer-golden",
         "persona": "skimmer",
         "step": 0,
-        "signal": "dead_click",
-        "detail": "click on button \"Continue\" had no observable effect",
+        "signal": "disabled_click",
+        "detail": "button \"Continue\" was clicked while disabled (button#continue)",
         "screenshot": "skimmer-golden/step-000.png"
       },
       {
@@ -253,8 +253,8 @@
         "sessionId": "skimmer-golden",
         "persona": "skimmer",
         "step": 1,
-        "signal": "dead_click",
-        "detail": "click on button \"Continue\" had no observable effect",
+        "signal": "disabled_click",
+        "detail": "button \"Continue\" was clicked while disabled (button#continue)",
         "screenshot": "skimmer-golden/step-001.png"
       },
       {
@@ -269,8 +269,8 @@
         "sessionId": "skimmer-golden",
         "persona": "skimmer",
         "step": 2,
-        "signal": "dead_click",
-        "detail": "click on button \"Continue\" had no observable effect",
+        "signal": "disabled_click",
+        "detail": "button \"Continue\" was clicked while disabled (button#continue)",
         "screenshot": "skimmer-golden/step-002.png"
       },
       {

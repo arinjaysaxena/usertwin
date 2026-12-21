@@ -18,6 +18,7 @@ import {
   detectUnlabeled,
   detectVagueLinks,
   detectAmbiguousLinks,
+  detectDisabledClicks,
   isVagueLinkText,
   type Action,
   type RecordedEffect,
@@ -438,6 +439,34 @@ describe('ambiguous links', () => {
     const found = detectAmbiguousLinks(withLinks(session([{ action: click(0) }]), marks));
     expect(found[0]?.detail).toContain('2 other links that go elsewhere');
     expect(detectSignals(withLinks(session([{ action: click(0) }]), cards)).map((x) => x.kind)).toContain('ambiguous_link');
+  });
+});
+
+describe('disabled clicks', () => {
+  const disabled = (s: Trajectory, state: { disabled?: boolean } = { disabled: true }): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks: step.marks.map((m) => (m.mark === 0 ? { ...m, state } : m)) })),
+  });
+
+  it('flags clicks on a disabled control once per element and page, listing every click', () => {
+    const s = disabled(session([{ action: click(0), effect: effect('none') }, { action: click(0), effect: effect('none') }, { action: click(1) }, { action: click(0), url: 'http://x/b' }]));
+    const found = detectDisabledClicks(s);
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'disabled_click', steps: [0, 1], weight: 2, target: { role: 'button', name: 'Continue', selector: '#go' } });
+    expect(found[0]?.detail).toBe('button "Continue" was clicked while disabled (#go)');
+    expect(found[1]?.steps).toEqual([3]);
+  });
+
+  it('ignores enabled controls, failed clicks and other actions', () => {
+    expect(detectDisabledClicks(disabled(session([{ action: click(0) }]), {}))).toEqual([]);
+    expect(detectDisabledClicks(disabled(session([{ action: click(0), ok: false }])))).toEqual([]);
+    expect(detectDisabledClicks(disabled(session([{ action: scroll('down') }])))).toEqual([]);
+  });
+
+  it('is reported instead of a dead click, never as well', () => {
+    const s = disabled(session([{ action: click(0), effect: effect('none') }]));
+    expect(detectDeadClicks(s)).toEqual([]);
+    expect(detectSignals(s).map((x) => x.kind)).toEqual(['disabled_click']);
   });
 });
 

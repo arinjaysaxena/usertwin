@@ -6,7 +6,7 @@
       "id": "disabled-continue",
       "kind": "unexplained-disabled",
       "description": "The Continue button stays disabled until a small checkbox is ticked and nothing explains why.",
-      "expectedSignals": ["dead-click", "rage-click"]
+      "expectedSignals": ["disabled-click", "rage-click"]
     }
   ]
 }
