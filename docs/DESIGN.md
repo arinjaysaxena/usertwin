@@ -72,6 +72,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 | No focus indicator | a keyboard-only persona tabs to a control and nothing about it looks different once it has focus (WCAG 2.4.7) |
 | Low contrast | a control is clicked, typed into or selected although its text has less than 4.5:1 contrast (3:1 for large text) against its background (WCAG 1.4.3) |
 | Vague link | a link whose text is a stock phrase ("click here", "read more") is followed (WCAG 2.4.4) |
+| Ambiguous link | a link is followed although another link on the page has the same text and goes elsewhere (WCAG 2.4.4) |
 | Small target | a touch persona taps a control smaller than 24 by 24 CSS pixels (WCAG 2.5.8; links in text are exempt) |
 | Give-up | the session ends via `give_up` or by exhausting its budget |
 

@@ -113,7 +113,7 @@ Outputs: `regression`, `new-high`, `findings-file`. Inputs: `url`, `task`, `pers
 2. **Think.** The model replies with one zod-validated action (`click`, `type`, `select`, `scroll`, `back`, `wait`, `done`, `give_up`) and a think-aloud string. Invalid output is retried once, then the session is recorded as an agent error, never silently skipped.
 3. **Act.** The action runs as real pointer and keyboard events.
 4. **Judge the effect.** A MutationObserver, navigation and network monitors and a perceptual screenshot hash classify what the action did, including *nothing*.
-5. **Detect friction.** Computed, not asked: dead click, rage click, backtrack, loop, scroll thrash, repeated error, dwell, field retyped, control without an accessible name, no visible keyboard focus, text with too little contrast, link text that says nothing, tap target too small for touch, give-up.
+5. **Detect friction.** Computed, not asked: dead click, rage click, backtrack, loop, scroll thrash, repeated error, dwell, field retyped, control without an accessible name, no visible keyboard focus, text with too little contrast, link text that says nothing or is shared with a link that goes elsewhere, tap target too small for touch, give-up.
 6. **Find.** Elements are fingerprinted (role, accessible name, stable selector, URL pattern) so the same problem groups across sessions and personas. Severity combines frequency, signal weight and task impact; axe-core results are correlated with findings; each finding links to its evidence steps and persona quotes.
 7. **Replay and regress.** Recorded sessions replay by fingerprint without a model, and `diff` reports new, resolved and worse findings between two runs.
 

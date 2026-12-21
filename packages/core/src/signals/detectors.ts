@@ -14,6 +14,7 @@ export type SignalKind =
   | 'no_focus_indicator'
   | 'low_contrast'
   | 'vague_link'
+  | 'ambiguous_link'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -31,6 +32,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   no_focus_indicator: 2,
   low_contrast: 2,
   vague_link: 1,
+  ambiguous_link: 1,
   give_up: 5,
 };
 
@@ -373,12 +375,28 @@ const VAGUE_LINK_TEXTS = new Set([
 
 /** True when a link's name is a stock phrase such as "click here" or "read more". */
 export function isVagueLinkText(name: string): boolean {
-  const text = name
+  return VAGUE_LINK_TEXTS.has(normaliseLinkText(name));
+}
+
+/** A link name lower-cased with punctuation dropped and spaces collapsed, for comparing link texts. */
+function normaliseLinkText(name: string): string {
+  return name
     .toLowerCase()
     .replace(/[\p{P}\p{S}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return VAGUE_LINK_TEXTS.has(text);
+}
+
+/** Where a link goes, as an absolute URL without its fragment (`undefined` when it has no usable href). */
+function destinationOf(href: string | undefined, base: string): string | undefined {
+  if (!href) return undefined;
+  try {
+    const url = new URL(href, base);
+    url.hash = '';
+    return url.href;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -401,6 +419,50 @@ export function detectVagueLinks(session: Trajectory): FrictionSignal[] {
   }
   return [...groups.values()].map((g) =>
     signal('vague_link', g.steps, `${label(g.target)} does not say where it leads (${g.target.selector})`, g.target),
+  );
+}
+
+/**
+ * A link was followed although another link on the same page has the same text and goes somewhere
+ * else, so the text alone does not say which one it is (WCAG 2.4.4: the purpose of a link follows
+ * from its text, or from its context). Links that share a destination are not ambiguous, and
+ * links with no text or a stock phrase are left to `unlabeled` and `vague_link`. One signal per
+ * element and page, listing every click on it. Only the link's own name is compared, so a
+ * different surrounding context (the heading of each card) is not seen, hence the low weight.
+ */
+export function detectAmbiguousLinks(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget; others: number }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const action = step.action;
+    const mark = step.marks.find((m) => m.mark === action.mark);
+    if (mark?.role !== 'link') continue;
+    const text = normaliseLinkText(mark.name);
+    const here = destinationOf(mark.href, step.url);
+    if (text === '' || here === undefined || VAGUE_LINK_TEXTS.has(text)) continue;
+    const elsewhere = new Set<string>();
+    for (const other of step.marks) {
+      if (other.mark === mark.mark || other.role !== 'link' || normaliseLinkText(other.name) !== text) continue;
+      const there = destinationOf(other.href, step.url);
+      if (there !== undefined && there !== here) elsewhere.add(there);
+    }
+    if (elsewhere.size === 0) continue;
+    const key = `${pathOf(step.url)}\u0000${mark.selector}`;
+    const group = groups.get(key) ?? {
+      steps: [],
+      target: { role: mark.role, name: mark.name, selector: mark.selector },
+      others: elsewhere.size,
+    };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal(
+      'ambiguous_link',
+      g.steps,
+      `${label(g.target)} has the same text as ${String(g.others)} other ${g.others === 1 ? 'link that goes' : 'links that go'} elsewhere (${g.target.selector})`,
+      g.target,
+    ),
   );
 }
 
@@ -462,6 +524,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectRetypes(session, o),
     ...detectUnlabeled(session),
     ...detectVagueLinks(session),
+    ...detectAmbiguousLinks(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
     ...detectSmallTargets(session, o),

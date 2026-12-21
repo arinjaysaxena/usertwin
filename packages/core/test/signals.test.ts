@@ -17,6 +17,7 @@ import {
   detectSignals,
   detectUnlabeled,
   detectVagueLinks,
+  detectAmbiguousLinks,
   isVagueLinkText,
   type Action,
   type RecordedEffect,
@@ -392,6 +393,51 @@ describe('vague links', () => {
     const s = linkNamed(session([{ action: click(1), url: 'http://x/a' }, { action: click(1), url: 'http://x/b' }]), 'More');
     expect(detectVagueLinks(s)).toHaveLength(2);
     expect(detectSignals(linkNamed(session([{ action: click(1) }]), 'More')).map((x) => x.kind)).toEqual(['vague_link']);
+  });
+});
+
+describe('ambiguous links', () => {
+  const link = (mark: number, name: string, href: string | undefined, selector: string) => ({
+    mark,
+    tag: 'a',
+    role: 'link',
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector,
+    ...(href === undefined ? {} : { href }),
+  });
+  const withLinks = (s: Trajectory, marks: ReturnType<typeof link>[]): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks })),
+  });
+  const cards = [link(0, 'View details', '/a', '#a'), link(1, 'View Details.', '/b', '#b'), link(2, 'Pricing', '/p', '#p')];
+
+  it('flags a followed link whose text another link with a different destination shares', () => {
+    const s = withLinks(session([{ action: click(0) }, { action: click(0) }, { action: click(1) }]), cards);
+    const found = detectAmbiguousLinks(s);
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'ambiguous_link', steps: [0, 1], weight: 1, target: { name: 'View details', selector: '#a' } });
+    expect(found[0]?.detail).toBe('link "View details" has the same text as 1 other link that goes elsewhere (#a)');
+    expect(found[1]?.steps).toEqual([2]);
+  });
+
+  it('ignores unique texts, shared destinations, fragments, stock phrases, missing hrefs and failed steps', () => {
+    const run = (marks: ReturnType<typeof link>[], ok = true) => detectAmbiguousLinks(withLinks(session([{ action: click(0), ok }]), marks));
+    expect(run(cards.slice(2))).toEqual([]);
+    expect(run([link(0, 'More', '/a', '#a'), link(1, 'More', '/b', '#b')])).toEqual([]);
+    expect(run([link(0, 'Docs', '/a', '#a'), link(1, 'Docs', 'http://x/a#top', '#b')])).toEqual([]);
+    expect(run([link(0, 'Docs', '/a', '#a'), link(1, 'Docs', undefined, '#b')])).toEqual([]);
+    expect(run([link(0, 'Docs', undefined, '#a'), link(1, 'Docs', '/b', '#b')])).toEqual([]);
+    expect(run([link(0, '', '/a', '#a'), link(1, '', '/b', '#b')])).toEqual([]);
+    expect(run(cards, false)).toEqual([]);
+  });
+
+  it('counts the other destinations and is part of the session signals', () => {
+    const marks = [...cards, link(3, 'view details', '/c', '#c')];
+    const found = detectAmbiguousLinks(withLinks(session([{ action: click(0) }]), marks));
+    expect(found[0]?.detail).toContain('2 other links that go elsewhere');
+    expect(detectSignals(withLinks(session([{ action: click(0) }]), cards)).map((x) => x.kind)).toContain('ambiguous_link');
   });
 });
 
