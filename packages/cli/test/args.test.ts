@@ -84,8 +84,13 @@ describe('parseCli', () => {
     it('parses a session with defaults', () => {
       expect(parseCli(['replay', 'novice-1a2b3c'])).toEqual({
         command: 'replay',
-        args: { session: 'novice-1a2b3c', sessions: '.usertwin/sessions', out: '.usertwin/replays', baseUrl: undefined, headed: false, browser: undefined, storageState: undefined, junit: undefined, summary: undefined, json: false },
+        args: { session: 'novice-1a2b3c', sessions: '.usertwin/sessions', out: '.usertwin/replays', baseUrl: undefined, headed: false, browser: undefined, storageState: undefined, junit: undefined, summary: undefined, annotations: false, json: false },
       });
+    });
+
+    it('takes --annotations, but not with --json', () => {
+      expect(parseCli(['replay', 'a.json', '--annotations'])).toMatchObject({ args: { annotations: true } });
+      expect(() => parseCli(['replay', 'a.json', '--annotations', '--json'])).toThrow(/cannot be combined/);
     });
     it('takes --junit and --summary', () => {
       expect(parseCli(['replay', 'a.json', '--junit', 'r.xml', '--summary', 's.md'])).toMatchObject({ args: { junit: 'r.xml', summary: 's.md' } });

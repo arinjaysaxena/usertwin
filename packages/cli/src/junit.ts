@@ -204,6 +204,18 @@ export function diffToJunit(diff: FindingsDiff): string {
 }
 
 /**
+ * A diverged replay as a GitHub Actions error annotation naming the step and the reason; none when the recording was
+ * reproduced. Printed to stdout, it appears on the run's summary without a report file.
+ */
+export function replayToAnnotations(summary: Pick<ReplaySummary, 'source' | 'replayId' | 'baseUrl' | 'reproduced' | 'steps' | 'matched' | 'divergedAt' | 'reason'>): string[] {
+  if (summary.reproduced) return [];
+  const message = `diverged at step ${String(summary.divergedAt ?? 0)} after ${String(summary.matched)}/${String(summary.steps)} matching steps`;
+  const where = summary.baseUrl ? ` against ${summary.baseUrl}` : '';
+  const detail = `${message}${where}: ${summary.reason ?? 'unknown reason'} (recording ${summary.source})`;
+  return [`::error title=${escapeCommandProperty('UX replay diverged')}::${escapeCommandData(detail)}`];
+}
+
+/**
  * A replay as a JUnit XML report with one test case: it passes when the recorded session was reproduced
  * step for step and fails with the divergence point and reason otherwise, so a UX regression test
  * shows up in CI test views.

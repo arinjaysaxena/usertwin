@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffableFinding, FindingsDiff } from '@usertwin/core';
-import { diffToAnnotations, diffToJunit, diffToSarif, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif, replayToJunit, runToJunit, compareToJunit } from '../src/junit.js';
+import { diffToAnnotations, diffToJunit, diffToSarif, failsGate, findingsToAnnotations, findingsToJunit, findingsToSarif, replayToAnnotations, replayToJunit, runToJunit, compareToJunit } from '../src/junit.js';
 
 function finding(over: Partial<DiffableFinding>): DiffableFinding {
   return {
@@ -168,6 +168,23 @@ describe('diff reports', () => {
     ]);
     expect(results[1]?.message.text).toContain('Severity rose from LOW to HIGH.');
     expect(results[1]?.level).toBe('error');
+  });
+});
+
+describe('replayToAnnotations', () => {
+  const base = { source: '/s/a.json', replayId: 'a-replay', baseUrl: undefined, steps: 4, matched: 2, divergedAt: 2, reason: undefined };
+  it('prints nothing for a reproduced replay', () => {
+    expect(replayToAnnotations({ ...base, reproduced: true, matched: 4, divergedAt: undefined })).toEqual([]);
+  });
+  it('prints one error naming the step, the reason and the target, escaped for the command syntax', () => {
+    const [line, ...rest] = replayToAnnotations({ ...base, reproduced: false, baseUrl: 'https://pr-1.dev', reason: 'no element matches\n100% of tries' });
+    expect(rest).toEqual([]);
+    expect(line).toBe('::error title=UX replay diverged::diverged at step 2 after 2/4 matching steps against https://pr-1.dev: no element matches%0A100%25 of tries (recording /s/a.json)');
+  });
+  it('falls back to step 0 and an unknown reason', () => {
+    const [line] = replayToAnnotations({ ...base, reproduced: false, divergedAt: undefined });
+    expect(line).toContain('diverged at step 0');
+    expect(line).toContain('unknown reason');
   });
 });
 

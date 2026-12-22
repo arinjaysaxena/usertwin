@@ -7,7 +7,7 @@ Usage:
   usertwin personas
   usertwin replay <session-id|session.json> [--sessions .usertwin/sessions] [--url <base-url>]
                      [--out .usertwin/replays] [--browser chromium|firefox|webkit] [--storage-state <file>]
-                     [--junit <file>] [--summary <file>] [--headed] [--json]
+                     [--junit <file>] [--summary <file>] [--annotations] [--headed] [--json]
   usertwin persona new "<description>" [--id <id>] [--out persona.json] [--model <name>]
                      [--base-url <url>] [--json]
   usertwin persona check <persona.json>... [--json]
@@ -103,6 +103,8 @@ export interface ReplayArgs {
   junit: string | undefined;
   /** Append the replay result as a Markdown section to this file (a GitHub job summary). */
   summary: string | undefined;
+  /** Print a diverged replay as a GitHub Actions error annotation. */
+  annotations: boolean;
   json: boolean;
 }
 
@@ -208,6 +210,7 @@ function parseReplay(rest: readonly string[]): Parsed {
         'storage-state': { type: 'string' },
         junit: { type: 'string' },
         summary: { type: 'string' },
+        annotations: { type: 'boolean', default: false },
         json: { type: 'boolean', default: false },
       },
     });
@@ -217,6 +220,7 @@ function parseReplay(rest: readonly string[]): Parsed {
   const [session, ...extra] = parsed.positionals;
   if (!session) throw new ConfigError('replay needs a session id or a path to a session .json file.');
   if (extra.length > 0) throw new ConfigError(`replay takes one session, got ${String(parsed.positionals.length)}.`);
+  if (parsed.values.annotations && parsed.values.json) throw new ConfigError('--annotations and --json cannot be combined.');
   const { url } = parsed.values;
   if (url !== undefined && !/^https?:\/\//.test(url)) throw new ConfigError('--url must be an http:// or https:// address.');
   return {
@@ -231,6 +235,7 @@ function parseReplay(rest: readonly string[]): Parsed {
       storageState: parsed.values['storage-state'],
       junit: optionalString(parsed.values.junit),
       summary: optionalString(parsed.values.summary),
+      annotations: parsed.values.annotations,
       json: parsed.values.json,
     },
   };

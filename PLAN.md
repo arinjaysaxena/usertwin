@@ -90,3 +90,4 @@ Rules for v1:
 - [x] Flag links that do not say where they lead: a `vague_link` friction signal for a followed link whose text is a stock phrase such as "click here" (WCAG 2.4.4)
 - [x] Flag links that share their text with links that go elsewhere: an `ambiguous_link` friction signal for a followed link whose text another link on the page shares (WCAG 2.4.4)
 - [x] Name clicks on disabled controls: a `disabled_click` friction signal that replaces `dead_click` for a control that was `disabled` or `aria-disabled`
+- [x] Show a diverged replay as a GitHub Actions annotation: `usertwin replay --annotations`

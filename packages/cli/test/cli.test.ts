@@ -413,6 +413,19 @@ describe('usertwin CLI', () => {
       expect(markdown).toContain('**Diverged** at step 0');
     });
 
+    it('prints a workflow annotation only when the replay diverged and --annotations is given', async () => {
+      const id = await recordSession();
+      const ok = capture();
+      expect(await main(['replay', id, '--sessions', dir, '--out', join(dir, 'r6'), '--annotations'], ok.io)).toBe(0);
+      expect(ok.out.join('\n')).not.toContain('::error');
+      const bad = capture();
+      expect(await main(['replay', id, '--sessions', dir, '--out', join(dir, 'r7'), '--url', `${server.url}/low-contrast/`, '--annotations'], bad.io)).toBe(1);
+      expect(bad.out.join('\n')).toMatch(/::error title=UX replay diverged::diverged at step 0/);
+      const quiet = capture();
+      await main(['replay', id, '--sessions', dir, '--out', join(dir, 'r8'), '--url', `${server.url}/low-contrast/`], quiet.io);
+      expect(quiet.out.join('\n')).not.toContain('::error');
+    }, 30_000);
+
     it('exits 2 when the session does not exist', async () => {
       const c = capture();
       expect(await main(['replay', 'nope', '--sessions', dir], c.io)).toBe(2);

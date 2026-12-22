@@ -14,7 +14,7 @@ import {
   type ReplayResult,
 } from '@usertwin/core';
 import type { ReplayArgs } from './args.js';
-import { replayToJunit } from './junit.js';
+import { replayToAnnotations, replayToJunit } from './junit.js';
 import { replayToMarkdown } from './summary.js';
 
 export interface ReplayDeps {
@@ -36,6 +36,8 @@ export interface ReplaySummary {
   junit: string | null;
   /** The Markdown summary file appended to, when `--summary` asked for one. */
   summaryFile: string | null;
+  /** GitHub Actions annotation commands, one when the replay diverged and `--annotations` asked for them. */
+  annotations: string[];
   /** Process exit code: 0 reproduced, 1 diverged. */
   exitCode: 0 | 1;
 }
@@ -88,8 +90,10 @@ export async function replayRecorded(args: ReplayArgs, deps: ReplayDeps = {}): P
     outDir,
     junit: null,
     summaryFile: null,
+    annotations: [],
     exitCode: result.reproduced ? 0 : 1,
   };
+  if (args.annotations) summary.annotations = replayToAnnotations(summary);
   if (args.junit !== undefined) {
     summary.junit = resolve(args.junit);
     await mkdir(dirname(summary.junit), { recursive: true });
@@ -108,6 +112,7 @@ export function formatReplay(summary: ReplaySummary): string[] {
   const files = [
     ...(summary.junit === null ? [] : [`JUnit report: ${summary.junit}`]),
     ...(summary.summaryFile === null ? [] : [`Summary appended to: ${summary.summaryFile}`]),
+    ...summary.annotations,
   ];
   if (summary.reproduced) {
     return [`Reproduced ${String(summary.steps)}/${String(summary.steps)} steps${where} without a model`, `Replay: ${summary.outDir}`, ...files];
