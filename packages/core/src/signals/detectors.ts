@@ -15,6 +15,7 @@ export type SignalKind =
   | 'low_contrast'
   | 'vague_link'
   | 'ambiguous_link'
+  | 'no_role'
   | 'disabled_click'
   | 'give_up';
 
@@ -34,6 +35,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   low_contrast: 2,
   vague_link: 1,
   ambiguous_link: 1,
+  no_role: 1,
   disabled_click: 2,
   give_up: 5,
 };
@@ -477,6 +479,29 @@ export function detectAmbiguousLinks(session: Trajectory): FrictionSignal[] {
 }
 
 /**
+ * A click landed on an element that has no role: a `div` or `span` made clickable with a handler
+ * or a tabindex. Assistive technology announces it as plain text, not as something to operate,
+ * and it has no keyboard behaviour of its own (WCAG 4.1.2, 2.1.1). One signal per element and
+ * page, listing every click on it. Elements that are not clickable, and clicks on controls with a
+ * role of their own, are never flagged, and steps that failed to run are not counted.
+ */
+export function detectNoRole(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (target?.role !== 'generic') continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('no_role', g.steps, `${label(g.target)} is clickable but has no role (${g.target.selector})`, g.target),
+  );
+}
+
+/**
  * A click landed on a control that was disabled, so the person tried something the page had
  * switched off, most often a submit button that gives no reason it is unavailable. It is reported
  * instead of `dead_click`, never as well. One signal per element and page, listing every click.
@@ -556,6 +581,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectUnlabeled(session),
     ...detectVagueLinks(session),
     ...detectAmbiguousLinks(session),
+    ...detectNoRole(session),
     ...detectDisabledClicks(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),

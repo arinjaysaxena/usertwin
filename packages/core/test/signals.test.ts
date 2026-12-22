@@ -18,6 +18,7 @@ import {
   detectUnlabeled,
   detectVagueLinks,
   detectAmbiguousLinks,
+  detectNoRole,
   detectDisabledClicks,
   isVagueLinkText,
   type Action,
@@ -439,6 +440,34 @@ describe('ambiguous links', () => {
     const found = detectAmbiguousLinks(withLinks(session([{ action: click(0) }]), marks));
     expect(found[0]?.detail).toContain('2 other links that go elsewhere');
     expect(detectSignals(withLinks(session([{ action: click(0) }]), cards)).map((x) => x.kind)).toContain('ambiguous_link');
+  });
+});
+
+describe('clickable elements without a role', () => {
+  const generic = (s: Trajectory): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({
+      ...step,
+      marks: step.marks.map((m) => (m.mark === 0 ? { ...m, tag: 'div', role: 'generic', name: 'Buy now', selector: '.buy' } : m)),
+    })),
+  });
+
+  it('flags clicks on a role-less element once per element and page, listing every click', () => {
+    const found = detectNoRole(generic(session([{ action: click(0) }, { action: click(0) }, { action: click(1) }, { action: click(0), url: 'http://x/b' }])));
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'no_role', steps: [0, 1], weight: 1, target: { role: 'generic', name: 'Buy now', selector: '.buy' } });
+    expect(found[0]?.detail).toBe('generic "Buy now" is clickable but has no role (.buy)');
+    expect(found[1]?.steps).toEqual([3]);
+  });
+
+  it('ignores controls with a role, failed clicks and other actions', () => {
+    expect(detectNoRole(session([{ action: click(0) }, { action: click(1) }]))).toEqual([]);
+    expect(detectNoRole(generic(session([{ action: click(0), ok: false }])))).toEqual([]);
+    expect(detectNoRole(generic(session([{ action: scroll('down') }])))).toEqual([]);
+  });
+
+  it('is part of the session signals', () => {
+    expect(detectSignals(generic(session([{ action: click(0) }]))).map((x) => x.kind)).toContain('no_role');
   });
 });
 

@@ -91,3 +91,4 @@ Rules for v1:
 - [x] Flag links that share their text with links that go elsewhere: an `ambiguous_link` friction signal for a followed link whose text another link on the page shares (WCAG 2.4.4)
 - [x] Name clicks on disabled controls: a `disabled_click` friction signal that replaces `dead_click` for a control that was `disabled` or `aria-disabled`
 - [x] Show a diverged replay as a GitHub Actions annotation: `usertwin replay --annotations`
+- [x] Flag clickable elements with no role: a `no_role` friction signal for a click on a `div` or `span` made clickable (WCAG 4.1.2, 2.1.1)
