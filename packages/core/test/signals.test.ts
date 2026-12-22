@@ -19,6 +19,8 @@ import {
   detectVagueLinks,
   detectAmbiguousLinks,
   detectNoRole,
+  detectEmptyLinks,
+  isEmptyHref,
   detectDisabledClicks,
   isVagueLinkText,
   type Action,
@@ -468,6 +470,48 @@ describe('clickable elements without a role', () => {
 
   it('is part of the session signals', () => {
     expect(detectSignals(generic(session([{ action: click(0) }]))).map((x) => x.kind)).toContain('no_role');
+  });
+});
+
+describe('links that go nowhere', () => {
+  const link = (href: string | undefined, over: { role?: string } = {}) => ({
+    mark: 0,
+    tag: 'a',
+    role: over.role ?? 'link',
+    name: 'Save',
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '.save',
+    ...(href === undefined ? {} : { href }),
+  });
+  const withMark = (s: Trajectory, mark: ReturnType<typeof link>): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks: [mark] })),
+  });
+
+  it('recognises hrefs that lead nowhere', () => {
+    for (const href of ['', '#', '  # ', 'javascript:void(0)', 'JavaScript:;']) expect(isEmptyHref(href)).toBe(true);
+    for (const href of ['#pricing', '/a', 'https://x.test/', 'mailto:a@b.c', undefined]) expect(isEmptyHref(href)).toBe(false);
+  });
+
+  it('flags clicks on such a link once per element and page, listing every click', () => {
+    const s = withMark(session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]), link('#'));
+    const found = detectEmptyLinks(s);
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'empty_link', steps: [0, 1], weight: 2, target: { role: 'link', name: 'Save', selector: '.save' } });
+    expect(found[0]?.detail).toBe('link "Save" links to "#", which goes nowhere (.save)');
+    expect(found[1]?.steps).toEqual([2]);
+  });
+
+  it('ignores real addresses, non-links, failed clicks and other actions', () => {
+    expect(detectEmptyLinks(withMark(session([{ action: click(0) }]), link('#pricing')))).toEqual([]);
+    expect(detectEmptyLinks(withMark(session([{ action: click(0) }]), link('#', { role: 'button' })))).toEqual([]);
+    expect(detectEmptyLinks(withMark(session([{ action: click(0), ok: false }]), link('#')))).toEqual([]);
+    expect(detectEmptyLinks(withMark(session([{ action: scroll('down') }]), link('#')))).toEqual([]);
+  });
+
+  it('is part of the session signals', () => {
+    expect(detectSignals(withMark(session([{ action: click(0) }]), link('javascript:void(0)'))).map((x) => x.kind)).toContain('empty_link');
   });
 });
 

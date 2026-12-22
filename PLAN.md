@@ -92,3 +92,4 @@ Rules for v1:
 - [x] Name clicks on disabled controls: a `disabled_click` friction signal that replaces `dead_click` for a control that was `disabled` or `aria-disabled`
 - [x] Show a diverged replay as a GitHub Actions annotation: `usertwin replay --annotations`
 - [x] Flag clickable elements with no role: a `no_role` friction signal for a click on a `div` or `span` made clickable (WCAG 4.1.2, 2.1.1)
+- [x] Flag links that go nowhere: an `empty_link` friction signal for a click on a link whose `href` is empty, `#` or a `javascript:` URL (WCAG 4.1.2, 2.4.4)

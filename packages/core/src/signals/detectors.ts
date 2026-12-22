@@ -16,6 +16,7 @@ export type SignalKind =
   | 'vague_link'
   | 'ambiguous_link'
   | 'no_role'
+  | 'empty_link'
   | 'disabled_click'
   | 'give_up';
 
@@ -36,6 +37,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   vague_link: 1,
   ambiguous_link: 1,
   no_role: 1,
+  empty_link: 2,
   disabled_click: 2,
   give_up: 5,
 };
@@ -501,6 +503,42 @@ export function detectNoRole(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** An `href` that goes nowhere: empty, a bare fragment, or a `javascript:` URL. */
+export function isEmptyHref(href: string | undefined): boolean {
+  if (href === undefined) return false;
+  const value = href.trim().toLowerCase();
+  return value === '' || value === '#' || value.startsWith('javascript:');
+}
+
+/**
+ * A click landed on a link whose `href` goes nowhere: empty, a bare `#`, or a `javascript:` URL.
+ * Such a link is a button in disguise: it announces itself as a link, "open in new tab" and
+ * copying the address do nothing, and the behaviour behind it is a script that may not run
+ * (WCAG 4.1.2, 2.4.4). One signal per element and page, listing every click on it. Links with
+ * a real address, including a fragment that names an element (`#pricing`), are never flagged, and
+ * steps that failed to run are not counted.
+ */
+export function detectEmptyLinks(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget; href: string }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const action = step.action;
+    const mark = step.marks.find((m) => m.mark === action.mark);
+    if (mark?.role !== 'link' || !isEmptyHref(mark.href)) continue;
+    const key = `${pathOf(step.url)}\u0000${mark.selector}`;
+    const group = groups.get(key) ?? {
+      steps: [],
+      target: { role: mark.role, name: mark.name, selector: mark.selector },
+      href: mark.href ?? '',
+    };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('empty_link', g.steps, `${label(g.target)} links to ${JSON.stringify(g.href)}, which goes nowhere (${g.target.selector})`, g.target),
+  );
+}
+
 /**
  * A click landed on a control that was disabled, so the person tried something the page had
  * switched off, most often a submit button that gives no reason it is unavailable. It is reported
@@ -582,6 +620,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectVagueLinks(session),
     ...detectAmbiguousLinks(session),
     ...detectNoRole(session),
+    ...detectEmptyLinks(session),
     ...detectDisabledClicks(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
