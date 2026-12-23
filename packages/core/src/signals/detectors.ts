@@ -16,6 +16,7 @@ export type SignalKind =
   | 'vague_link'
   | 'ambiguous_link'
   | 'ambiguous_button'
+  | 'vague_button'
   | 'no_role'
   | 'empty_link'
   | 'disabled_click'
@@ -38,6 +39,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   vague_link: 1,
   ambiguous_link: 1,
   ambiguous_button: 1,
+  vague_button: 1,
   no_role: 1,
   empty_link: 2,
   disabled_click: 2,
@@ -580,6 +582,37 @@ export function detectEmptyLinks(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** Button names that describe the control instead of what it does, compared after normalising (see `isVagueButtonName`). */
+const VAGUE_BUTTON_NAMES = new Set(['button', 'a button', 'click', 'click here', 'tap here', 'press', 'press here', 'here', 'untitled', 'submit button', 'push']);
+
+/** True when a button's name is a stock phrase such as "click here" or "button" that says nothing about its action. */
+export function isVagueButtonName(name: string): boolean {
+  return VAGUE_BUTTON_NAMES.has(normaliseLinkText(name));
+}
+
+/**
+ * A button was clicked although its name ("Click here", "Button") says nothing about what it does,
+ * so a screen-reader user listing the controls cannot tell it from any other (WCAG 2.4.6). One
+ * signal per element and page, listing every click on it. Only buttons count, only the button's
+ * own name is read, and common but meaningful labels such as "Submit" or "OK" are left alone, so
+ * the weight is low.
+ */
+export function detectVagueButtons(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (target?.role !== 'button' || !isVagueButtonName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('vague_button', g.steps, `${label(g.target)} does not say what it does (${g.target.selector})`, g.target),
+  );
+}
+
 /**
  * A click landed on a control that was disabled, so the person tried something the page had
  * switched off, most often a submit button that gives no reason it is unavailable. It is reported
@@ -661,6 +694,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectVagueLinks(session),
     ...detectAmbiguousLinks(session),
     ...detectAmbiguousButtons(session),
+    ...detectVagueButtons(session),
     ...detectNoRole(session),
     ...detectEmptyLinks(session),
     ...detectDisabledClicks(session),

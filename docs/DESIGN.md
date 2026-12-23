@@ -76,6 +76,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 | Ambiguous link | a link is followed although another link on the page has the same text and goes elsewhere (WCAG 2.4.4) |
 | No role | a click lands on a clickable element that has no role (a `div` or `span` with a handler or tabindex), so assistive technology does not announce it as a control (WCAG 4.1.2, 2.1.1) |
 | Ambiguous button | a button is clicked although other buttons on the page have the same name, so the name does not say which item it acts on (WCAG 2.4.6, 4.1.2) |
+| Vague button | a button is clicked although its name is a stock phrase ("Click here", "Button") that says nothing about what it does (WCAG 2.4.6) |
 | Empty link | a click lands on a link whose `href` is empty, `#` or a `javascript:` URL, a button in disguise (WCAG 4.1.2, 2.4.4) |
 | Small target | a touch persona taps a control smaller than 24 by 24 CSS pixels (WCAG 2.5.8; links in text are exempt) |
 | Give-up | the session ends via `give_up` or by exhausting its budget |

@@ -19,6 +19,7 @@ import {
   detectVagueLinks,
   detectAmbiguousLinks,
   detectAmbiguousButtons,
+  detectVagueButtons,
   detectNoRole,
   detectEmptyLinks,
   isEmptyHref,
@@ -486,6 +487,37 @@ describe('ambiguous buttons', () => {
     expect(run([button(0, 'Open', '#a'), button(1, 'Open', '#b', 'link')])).toEqual([]);
     expect(run(rows, false)).toEqual([]);
     expect(detectAmbiguousButtons(withButtons(session([{ action: scroll('down') }]), rows))).toEqual([]);
+  });
+});
+
+describe('vague buttons', () => {
+  const named = (s: Trajectory, name: string, role = 'button'): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({
+      ...step,
+      marks: step.marks.map((m) => (m.mark === 0 ? { ...m, role, name, selector: '#go' } : m)),
+    })),
+  });
+
+  it('flags a clicked button whose name is a stock phrase, once per element and page', () => {
+    const found = detectVagueButtons(named(session([{ action: click(0) }, { action: click(1) }, { action: click(0) }]), 'Click here!'));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'vague_button', steps: [0, 2], weight: 1, target: { role: 'button', name: 'Click here!', selector: '#go' } });
+    expect(found[0]?.detail).toBe('button "Click here!" does not say what it does (#go)');
+  });
+
+  it('ignores meaningful names, other roles, failed clicks and other actions', () => {
+    expect(detectVagueButtons(named(session([{ action: click(0) }]), 'Submit'))).toEqual([]);
+    expect(detectVagueButtons(named(session([{ action: click(0) }]), 'OK'))).toEqual([]);
+    expect(detectVagueButtons(named(session([{ action: click(0) }]), 'Click here', 'link'))).toEqual([]);
+    expect(detectVagueButtons(named(session([{ action: click(0), ok: false }]), 'Button'))).toEqual([]);
+    expect(detectVagueButtons(named(session([{ action: scroll('down') }]), 'Button'))).toEqual([]);
+  });
+
+  it('keeps pages apart and is part of the session signals', () => {
+    const s = named(session([{ action: click(0), url: 'http://x/a' }, { action: click(0), url: 'http://x/b' }]), 'Button');
+    expect(detectVagueButtons(s)).toHaveLength(2);
+    expect(detectSignals(named(session([{ action: click(0) }]), 'Press here')).map((x) => x.kind)).toEqual(['vague_button']);
   });
 });
 
