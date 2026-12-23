@@ -93,3 +93,4 @@ Rules for v1:
 - [x] Show a diverged replay as a GitHub Actions annotation: `usertwin replay --annotations`
 - [x] Flag clickable elements with no role: a `no_role` friction signal for a click on a `div` or `span` made clickable (WCAG 4.1.2, 2.1.1)
 - [x] Flag links that go nowhere: an `empty_link` friction signal for a click on a link whose `href` is empty, `#` or a `javascript:` URL (WCAG 4.1.2, 2.4.4)
+- [x] Flag buttons that share their name: an `ambiguous_button` friction signal for a clicked button whose name another button on the page shares (WCAG 2.4.6, 4.1.2)

@@ -15,6 +15,7 @@ export type SignalKind =
   | 'low_contrast'
   | 'vague_link'
   | 'ambiguous_link'
+  | 'ambiguous_button'
   | 'no_role'
   | 'empty_link'
   | 'disabled_click'
@@ -36,6 +37,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   low_contrast: 2,
   vague_link: 1,
   ambiguous_link: 1,
+  ambiguous_button: 1,
   no_role: 1,
   empty_link: 2,
   disabled_click: 2,
@@ -481,6 +483,45 @@ export function detectAmbiguousLinks(session: Trajectory): FrictionSignal[] {
 }
 
 /**
+ * A button was clicked although other buttons on the same page carry exactly the same name (a
+ * list of rows that each say "Delete"), so the name alone does not say which item it acts on
+ * (WCAG 2.4.6, 4.1.2: a name that is unique within its context, or an `aria-label` that adds it).
+ * Unlike links, buttons have no address to compare, so any repeat counts. Controls with no name
+ * are left to `unlabeled`. One signal per element and page, listing every click on it. Only the
+ * control's own name is compared, so a visible row heading next to it is not seen, hence the low
+ * weight. Steps that failed to run are not counted.
+ */
+export function detectAmbiguousButtons(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget; others: number }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const action = step.action;
+    const mark = step.marks.find((m) => m.mark === action.mark);
+    if (mark?.role !== 'button') continue;
+    const text = normaliseLinkText(mark.name);
+    if (text === '') continue;
+    const others = step.marks.filter((o) => o.mark !== mark.mark && o.role === 'button' && normaliseLinkText(o.name) === text).length;
+    if (others === 0) continue;
+    const key = `${pathOf(step.url)}\u0000${mark.selector}`;
+    const group = groups.get(key) ?? {
+      steps: [],
+      target: { role: mark.role, name: mark.name, selector: mark.selector },
+      others,
+    };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal(
+      'ambiguous_button',
+      g.steps,
+      `${label(g.target)} has the same name as ${String(g.others)} other ${g.others === 1 ? 'button' : 'buttons'} (${g.target.selector})`,
+      g.target,
+    ),
+  );
+}
+
+/**
  * A click landed on an element that has no role: a `div` or `span` made clickable with a handler
  * or a tabindex. Assistive technology announces it as plain text, not as something to operate,
  * and it has no keyboard behaviour of its own (WCAG 4.1.2, 2.1.1). One signal per element and
@@ -619,6 +660,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectUnlabeled(session),
     ...detectVagueLinks(session),
     ...detectAmbiguousLinks(session),
+    ...detectAmbiguousButtons(session),
     ...detectNoRole(session),
     ...detectEmptyLinks(session),
     ...detectDisabledClicks(session),

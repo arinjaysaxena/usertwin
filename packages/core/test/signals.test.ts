@@ -18,6 +18,7 @@ import {
   detectUnlabeled,
   detectVagueLinks,
   detectAmbiguousLinks,
+  detectAmbiguousButtons,
   detectNoRole,
   detectEmptyLinks,
   isEmptyHref,
@@ -442,6 +443,49 @@ describe('ambiguous links', () => {
     const found = detectAmbiguousLinks(withLinks(session([{ action: click(0) }]), marks));
     expect(found[0]?.detail).toContain('2 other links that go elsewhere');
     expect(detectSignals(withLinks(session([{ action: click(0) }]), cards)).map((x) => x.kind)).toContain('ambiguous_link');
+  });
+});
+
+describe('ambiguous buttons', () => {
+  const button = (mark: number, name: string, selector: string, role = 'button') => ({
+    mark,
+    tag: 'button',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector,
+  });
+  const withButtons = (s: Trajectory, marks: ReturnType<typeof button>[]): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks })),
+  });
+  const rows = [button(0, 'Delete', '#r1'), button(1, 'delete.', '#r2'), button(2, 'Edit', '#e')];
+
+  it('flags a clicked button whose name other buttons share, once per element and page', () => {
+    const s = withButtons(session([{ action: click(0) }, { action: click(0) }, { action: click(1) }, { action: click(0), url: 'http://x/b' }]), rows);
+    const found = detectAmbiguousButtons(s);
+    expect(found).toHaveLength(3);
+    expect(found[0]).toMatchObject({ kind: 'ambiguous_button', steps: [0, 1], weight: 1, target: { role: 'button', name: 'Delete', selector: '#r1' } });
+    expect(found[0]?.detail).toBe('button "Delete" has the same name as 1 other button (#r1)');
+    expect(found[1]?.steps).toEqual([2]);
+    expect(found[2]?.steps).toEqual([3]);
+  });
+
+  it('counts every other button and is part of the session signals', () => {
+    const marks = [...rows, button(3, 'DELETE', '#r3')];
+    expect(detectAmbiguousButtons(withButtons(session([{ action: click(0) }]), marks))[0]?.detail).toContain('2 other buttons');
+    expect(detectSignals(withButtons(session([{ action: click(0) }]), rows)).map((x) => x.kind)).toContain('ambiguous_button');
+  });
+
+  it('ignores unique names, unnamed buttons, other roles, failed clicks and other actions', () => {
+    const run = (marks: ReturnType<typeof button>[], ok = true) => detectAmbiguousButtons(withButtons(session([{ action: click(0), ok }]), marks));
+    expect(run([button(0, 'Edit', '#a'), button(1, 'Delete', '#b')])).toEqual([]);
+    expect(run([button(0, '', '#a'), button(1, '', '#b')])).toEqual([]);
+    expect(run([button(0, 'Open', '#a', 'link'), button(1, 'Open', '#b', 'link')])).toEqual([]);
+    expect(run([button(0, 'Open', '#a'), button(1, 'Open', '#b', 'link')])).toEqual([]);
+    expect(run(rows, false)).toEqual([]);
+    expect(detectAmbiguousButtons(withButtons(session([{ action: scroll('down') }]), rows))).toEqual([]);
   });
 });
 

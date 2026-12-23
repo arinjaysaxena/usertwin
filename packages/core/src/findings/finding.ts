@@ -168,6 +168,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   low_contrast: 'the text has too little contrast',
   vague_link: 'the link text does not say where it leads',
   ambiguous_link: 'the link text is shared with links that go elsewhere',
+  ambiguous_button: 'the button name is shared with other buttons',
   no_role: 'the clickable element has no role',
   empty_link: 'the link goes nowhere',
   disabled_click: 'the control is disabled and gives no way forward',
