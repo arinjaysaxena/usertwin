@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- The cross-engine CI job no longer times out on a cold WebKit start: the engine suite runs with a 30 s test timeout and a 60 s hook timeout instead of vitest's 5 s default.
+
 ### Added
 - Buttons that share their name: a new `ambiguous_button` friction signal (weight 1) for a click on a button whose name (lower-cased, punctuation ignored) another button on the same page also carries, such as a list of rows that each say "Delete", so the name alone does not say which item it acts on (WCAG 2.4.6, 4.1.2). One signal per element and page lists every click on it; unnamed buttons are left to `unlabeled`, and only the button's own name is compared, so a visible row heading beside it is not seen, hence the low weight. Findings title it "the button name is shared with other buttons". It is computed from the recorded marks alone, so existing sessions can be analysed again.
 - Links that go nowhere: a new `empty_link` friction signal (weight 2) for a click on a link whose `href` is empty, a bare `#` or a `javascript:` URL, so the link announces itself as a link but is a button in disguise (opening it in a new tab or copying its address does nothing, and it depends on a script) (WCAG 4.1.2, 2.4.4), one signal per element and page that lists every click on it. Findings title it "the link goes nowhere". A fragment that names an element (`#pricing`) is a real address and is not flagged; steps that failed to run are not counted. It is computed from the recorded marks alone, so existing sessions can be analysed again. A click on such a link that also changes nothing is still reported as `dead_click`; the two signals describe different things (what the page did, what the link is).

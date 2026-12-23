@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import type { Browser } from 'playwright';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BROWSER_NAMES, getPersona, launchBrowser, markElements, observe, openPersonaSession, serveStatic, type BrowserName, type StaticServer } from '../src/index.js';
 
 const APPS = fileURLToPath(new URL('../../../test/apps/', import.meta.url));
@@ -13,6 +13,8 @@ const requested = (process.env.USERTWIN_TEST_ENGINES ?? '').split(',').map((n) =
 describe.skipIf(requested.length === 0).each(requested.length > 0 ? requested : (['chromium'] as BrowserName[]))('engine %s', (engine) => {
   let server: StaticServer;
   let browser: Browser;
+  // A cold WebKit or Firefox launch plus its first screenshot can pass vitest's 5 s default on a CI runner.
+  vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
   beforeAll(async () => {
     server = await serveStatic(APPS);
     browser = await launchBrowser({ browser: engine });
