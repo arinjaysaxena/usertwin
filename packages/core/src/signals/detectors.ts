@@ -17,6 +17,7 @@ export type SignalKind =
   | 'ambiguous_link'
   | 'ambiguous_button'
   | 'vague_button'
+  | 'ambiguous_field'
   | 'no_role'
   | 'empty_link'
   | 'disabled_click'
@@ -40,6 +41,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   ambiguous_link: 1,
   ambiguous_button: 1,
   vague_button: 1,
+  ambiguous_field: 1,
   no_role: 1,
   empty_link: 2,
   disabled_click: 2,
@@ -523,6 +525,47 @@ export function detectAmbiguousButtons(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** Roles of controls a person types or chooses a value in; their names are compared by `detectAmbiguousFields`. */
+const FIELD_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'listbox', 'spinbutton']);
+
+/**
+ * A field was typed into or chosen from although other fields on the same page carry exactly the
+ * same name (two inputs that both say "Address", a shipping and a billing block without a group
+ * label), so a screen-reader user listing the fields cannot tell which is which (WCAG 2.4.6, 3.3.2).
+ * Fields with no name are left to `unlabeled`. One signal per element and page, listing every step
+ * on it. Only the field's own name is compared, so a visible group heading next to it is not seen,
+ * hence the low weight. Steps that failed to run are not counted.
+ */
+export function detectAmbiguousFields(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget; others: number }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || (step.action.action !== 'type' && step.action.action !== 'select')) continue;
+    const action = step.action;
+    const mark = step.marks.find((m) => m.mark === action.mark);
+    if (!mark || !FIELD_ROLES.has(mark.role)) continue;
+    const text = normaliseLinkText(mark.name);
+    if (text === '') continue;
+    const others = step.marks.filter((o) => o.mark !== mark.mark && FIELD_ROLES.has(o.role) && normaliseLinkText(o.name) === text).length;
+    if (others === 0) continue;
+    const key = `${pathOf(step.url)}\u0000${mark.selector}`;
+    const group = groups.get(key) ?? {
+      steps: [],
+      target: { role: mark.role, name: mark.name, selector: mark.selector },
+      others,
+    };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal(
+      'ambiguous_field',
+      g.steps,
+      `${label(g.target)} has the same name as ${String(g.others)} other ${g.others === 1 ? 'field' : 'fields'} (${g.target.selector})`,
+      g.target,
+    ),
+  );
+}
+
 /**
  * A click landed on an element that has no role: a `div` or `span` made clickable with a handler
  * or a tabindex. Assistive technology announces it as plain text, not as something to operate,
@@ -695,6 +738,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectAmbiguousLinks(session),
     ...detectAmbiguousButtons(session),
     ...detectVagueButtons(session),
+    ...detectAmbiguousFields(session),
     ...detectNoRole(session),
     ...detectEmptyLinks(session),
     ...detectDisabledClicks(session),

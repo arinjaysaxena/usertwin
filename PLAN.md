@@ -95,3 +95,4 @@ Rules for v1:
 - [x] Flag links that go nowhere: an `empty_link` friction signal for a click on a link whose `href` is empty, `#` or a `javascript:` URL (WCAG 4.1.2, 2.4.4)
 - [x] Flag buttons that share their name: an `ambiguous_button` friction signal for a clicked button whose name another button on the page shares (WCAG 2.4.6, 4.1.2)
 - [x] Flag buttons that do not say what they do: a `vague_button` friction signal for a clicked button whose name is a stock phrase such as "Click here" (WCAG 2.4.6)
+- [x] Flag fields that share their name: an `ambiguous_field` friction signal for a typed-into or chosen field whose name another field on the page shares (WCAG 2.4.6, 3.3.2)

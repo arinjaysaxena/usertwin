@@ -20,6 +20,7 @@ import {
   detectAmbiguousLinks,
   detectAmbiguousButtons,
   detectVagueButtons,
+  detectAmbiguousFields,
   detectNoRole,
   detectEmptyLinks,
   isEmptyHref,
@@ -518,6 +519,51 @@ describe('vague buttons', () => {
     const s = named(session([{ action: click(0), url: 'http://x/a' }, { action: click(0), url: 'http://x/b' }]), 'Button');
     expect(detectVagueButtons(s)).toHaveLength(2);
     expect(detectSignals(named(session([{ action: click(0) }]), 'Press here')).map((x) => x.kind)).toEqual(['vague_button']);
+  });
+});
+
+describe('ambiguous fields', () => {
+  const field = (mark: number, name: string, selector: string, role = 'textbox') => ({
+    mark,
+    tag: 'input',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector,
+  });
+  const withFields = (s: Trajectory, marks: ReturnType<typeof field>[]): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks })),
+  });
+  const typeInto = (mark: number): Action => ({ action: 'type', mark, text: 'x', think_aloud: 't' });
+  const choose = (mark: number): Action => ({ action: 'select', mark, option: 'b', think_aloud: 't' });
+  const fields = [field(0, 'Address', '#ship'), field(1, 'address:', '#bill'), field(2, 'City', '#city')];
+
+  it('flags a field whose name other fields share, once per element and page', () => {
+    const s = withFields(session([{ action: typeInto(0) }, { action: choose(0) }, { action: typeInto(1) }, { action: typeInto(0), url: 'http://x/b' }]), fields);
+    const found = detectAmbiguousFields(s);
+    expect(found).toHaveLength(3);
+    expect(found[0]).toMatchObject({ kind: 'ambiguous_field', steps: [0, 1], weight: 1, target: { role: 'textbox', name: 'Address', selector: '#ship' } });
+    expect(found[0]?.detail).toBe('textbox "Address" has the same name as 1 other field (#ship)');
+    expect(found[1]?.steps).toEqual([2]);
+    expect(found[2]?.steps).toEqual([3]);
+  });
+
+  it('counts fields of other field roles and is part of the session signals', () => {
+    const marks = [...fields, field(3, 'Address', '#c', 'combobox')];
+    expect(detectAmbiguousFields(withFields(session([{ action: typeInto(0) }]), marks))[0]?.detail).toContain('2 other fields');
+    expect(detectSignals(withFields(session([{ action: typeInto(0) }]), fields)).map((x) => x.kind)).toContain('ambiguous_field');
+  });
+
+  it('ignores unique names, unnamed fields, other roles, failed steps and clicks', () => {
+    const run = (marks: ReturnType<typeof field>[], ok = true, action = typeInto(0)) => detectAmbiguousFields(withFields(session([{ action, ok }]), marks));
+    expect(run([field(0, 'City', '#a'), field(1, 'Address', '#b')])).toEqual([]);
+    expect(run([field(0, '', '#a'), field(1, '', '#b')])).toEqual([]);
+    expect(run([field(0, 'Go', '#a', 'button'), field(1, 'Go', '#b', 'button')])).toEqual([]);
+    expect(run([field(0, 'Go', '#a'), field(1, 'Go', '#b', 'button')])).toEqual([]);
+    expect(run(fields, false)).toEqual([]);
+    expect(run(fields, true, click(0))).toEqual([]);
   });
 });
 
