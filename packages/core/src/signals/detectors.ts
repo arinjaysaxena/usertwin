@@ -18,6 +18,7 @@ export type SignalKind =
   | 'ambiguous_button'
   | 'vague_button'
   | 'ambiguous_field'
+  | 'locked_field'
   | 'no_role'
   | 'empty_link'
   | 'disabled_click'
@@ -42,6 +43,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   ambiguous_button: 1,
   vague_button: 1,
   ambiguous_field: 1,
+  locked_field: 2,
   no_role: 1,
   empty_link: 2,
   disabled_click: 2,
@@ -567,6 +569,32 @@ export function detectAmbiguousFields(session: Trajectory): FrictionSignal[] {
 }
 
 /**
+ * A person tried to type into or choose from a field the page had locked (`disabled`, `aria-disabled`
+ * or `readonly`), usually a value that looks editable but is not, or one that unlocks only after a
+ * step the page never explains. One signal per element and page, listing every attempt. Unlike the
+ * other detectors it counts steps that failed to run, because the browser refusing to edit a locked
+ * field is the evidence, not noise.
+ */
+export function detectLockedFields(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget; why: string }>();
+  for (const step of session.steps) {
+    const action = step.action;
+    if (action.action !== 'type' && action.action !== 'select') continue;
+    const mark = step.marks.find((m) => m.mark === action.mark);
+    if (!mark || !FIELD_ROLES.has(mark.role)) continue;
+    const why = mark.state.disabled === true ? 'disabled' : mark.state.readonly === true ? 'read-only' : undefined;
+    if (why === undefined) continue;
+    const key = `${pathOf(step.url)}\u0000${mark.selector}`;
+    const group = groups.get(key) ?? { steps: [], target: { role: mark.role, name: mark.name, selector: mark.selector }, why };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('locked_field', g.steps, `${label(g.target)} is ${g.why} but was edited (${g.target.selector})`, g.target),
+  );
+}
+
+/**
  * A click landed on an element that has no role: a `div` or `span` made clickable with a handler
  * or a tabindex. Assistive technology announces it as plain text, not as something to operate,
  * and it has no keyboard behaviour of its own (WCAG 4.1.2, 2.1.1). One signal per element and
@@ -739,6 +767,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectAmbiguousButtons(session),
     ...detectVagueButtons(session),
     ...detectAmbiguousFields(session),
+    ...detectLockedFields(session),
     ...detectNoRole(session),
     ...detectEmptyLinks(session),
     ...detectDisabledClicks(session),

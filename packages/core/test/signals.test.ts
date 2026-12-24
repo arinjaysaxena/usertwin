@@ -21,6 +21,7 @@ import {
   detectAmbiguousButtons,
   detectVagueButtons,
   detectAmbiguousFields,
+  detectLockedFields,
   detectNoRole,
   detectEmptyLinks,
   isEmptyHref,
@@ -564,6 +565,49 @@ describe('ambiguous fields', () => {
     expect(run([field(0, 'Go', '#a'), field(1, 'Go', '#b', 'button')])).toEqual([]);
     expect(run(fields, false)).toEqual([]);
     expect(run(fields, true, click(0))).toEqual([]);
+  });
+});
+
+describe('locked fields', () => {
+  const field = (mark: number, selector: string, state: Record<string, boolean>, role = 'textbox') => ({
+    mark,
+    tag: 'input',
+    role,
+    name: 'Email',
+    state,
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector,
+  });
+  const withFields = (s: Trajectory, marks: ReturnType<typeof field>[]): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks })),
+  });
+  const typeInto = (mark: number): Action => ({ action: 'type', mark, text: 'x', think_aloud: 't' });
+  const choose = (mark: number): Action => ({ action: 'select', mark, option: 'b', think_aloud: 't' });
+
+  it('flags typing into a disabled or read-only field, once per element and page', () => {
+    const marks = [field(0, '#a', { readonly: true }), field(1, '#b', { disabled: true })];
+    const s = withFields(session([{ action: typeInto(0) }, { action: choose(0) }, { action: typeInto(1) }, { action: typeInto(0), url: 'http://x/b' }]), marks);
+    const found = detectLockedFields(s);
+    expect(found).toHaveLength(3);
+    expect(found[0]).toMatchObject({ kind: 'locked_field', steps: [0, 1], weight: 2, target: { role: 'textbox', name: 'Email', selector: '#a' } });
+    expect(found[0]?.detail).toBe('textbox "Email" is read-only but was edited (#a)');
+    expect(found[1]?.detail).toBe('textbox "Email" is disabled but was edited (#b)');
+    expect(found[2]?.steps).toEqual([3]);
+  });
+
+  it('counts attempts that failed to run, and is part of the session signals', () => {
+    const s = withFields(session([{ action: typeInto(0), ok: false }]), [field(0, '#a', { disabled: true })]);
+    expect(detectLockedFields(s)[0]?.steps).toEqual([0]);
+    expect(detectSignals(s).map((x) => x.kind)).toContain('locked_field');
+  });
+
+  it('ignores editable fields, other roles and clicks', () => {
+    const run = (marks: ReturnType<typeof field>[], action = typeInto(0)) => detectLockedFields(withFields(session([{ action }]), marks));
+    expect(run([field(0, '#a', {})])).toEqual([]);
+    expect(run([field(0, '#a', { readonly: false, disabled: false })])).toEqual([]);
+    expect(run([field(0, '#a', { disabled: true }, 'button')])).toEqual([]);
+    expect(run([field(0, '#a', { disabled: true })], click(0))).toEqual([]);
   });
 });
 
