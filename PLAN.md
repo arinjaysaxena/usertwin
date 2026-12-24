@@ -97,3 +97,4 @@ Rules for v1:
 - [x] Flag buttons that do not say what they do: a `vague_button` friction signal for a clicked button whose name is a stock phrase such as "Click here" (WCAG 2.4.6)
 - [x] Flag fields that share their name: an `ambiguous_field` friction signal for a typed-into or chosen field whose name another field on the page shares (WCAG 2.4.6, 3.3.2)
 - [x] Flag locked fields that are edited anyway: a `locked_field` friction signal for typing into or choosing from a `disabled`, `aria-disabled` or `readonly` field
+- [x] Flag toggles that are flipped again and again: a `toggle_flip` friction signal for a checkbox or switch clicked three or more times on one page

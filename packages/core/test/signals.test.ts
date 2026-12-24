@@ -10,6 +10,7 @@ import {
   detectLoops,
   detectRageClicks,
   detectRetypes,
+  detectToggleFlips,
   detectLowContrast,
   detectScrollThrash,
   detectNoFocusIndicator,
@@ -608,6 +609,32 @@ describe('locked fields', () => {
     expect(run([field(0, '#a', { readonly: false, disabled: false })])).toEqual([]);
     expect(run([field(0, '#a', { disabled: true }, 'button')])).toEqual([]);
     expect(run([field(0, '#a', { disabled: true })], click(0))).toEqual([]);
+  });
+});
+
+describe('toggles that are flipped again and again', () => {
+  const asCheckbox = (s: Trajectory, role = 'checkbox'): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({
+      ...step,
+      marks: step.marks.map((m) => (m.mark === 0 ? { ...m, tag: 'input', role, name: 'Subscribe', selector: '#sub' } : m)),
+    })),
+  });
+
+  it('flags a checkbox or switch clicked three times on a page, listing every click', () => {
+    const found = detectToggleFlips(asCheckbox(session([{ action: click(0) }, { action: click(1) }, { action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }])));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'toggle_flip', steps: [0, 2, 3], weight: 2, target: { role: 'checkbox', name: 'Subscribe', selector: '#sub' } });
+    expect(found[0]?.detail).toBe('checkbox "Subscribe" was flipped 3 times (#sub)');
+    expect(detectToggleFlips(asCheckbox(session([{ action: click(0) }, { action: click(0) }, { action: click(0) }]), 'switch'))).toHaveLength(1);
+  });
+
+  it('ignores two flips, failed clicks, other roles and other actions, and is part of the session signals', () => {
+    expect(detectToggleFlips(asCheckbox(session([{ action: click(0) }, { action: click(0) }])))).toEqual([]);
+    expect(detectToggleFlips(asCheckbox(session([{ action: click(0) }, { action: click(0) }, { action: click(0), ok: false }])))).toEqual([]);
+    expect(detectToggleFlips(session([{ action: click(0) }, { action: click(0) }, { action: click(0) }]))).toEqual([]);
+    const three = asCheckbox(session([{ action: click(0) }, { action: click(0) }, { action: click(0) }]));
+    expect(detectSignals(three).map((x) => x.kind)).toContain('toggle_flip');
   });
 });
 

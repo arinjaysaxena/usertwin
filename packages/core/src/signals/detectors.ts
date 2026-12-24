@@ -19,6 +19,7 @@ export type SignalKind =
   | 'vague_button'
   | 'ambiguous_field'
   | 'locked_field'
+  | 'toggle_flip'
   | 'no_role'
   | 'empty_link'
   | 'disabled_click'
@@ -44,6 +45,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   vague_button: 1,
   ambiguous_field: 1,
   locked_field: 2,
+  toggle_flip: 2,
   no_role: 1,
   empty_link: 2,
   disabled_click: 2,
@@ -594,6 +596,34 @@ export function detectLockedFields(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** Roles of controls that switch between two states when clicked. */
+const TOGGLE_ROLES = new Set(['checkbox', 'switch']);
+
+/** How many times a checkbox or switch is flipped on one page before it counts as a signal. */
+const TOGGLE_FLIPS = 3;
+
+/**
+ * A checkbox or switch was flipped three or more times on one page: the person could not tell which
+ * state it was in or what it did, or flipped it back and forth to see what changed. One signal per
+ * element and page, listing every click. Clicks that failed to run are not counted; they are
+ * reported as invalid actions on their own.
+ */
+export function detectToggleFlips(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (!target || !TOGGLE_ROLES.has(target.role)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .filter((g) => g.steps.length >= TOGGLE_FLIPS)
+    .map((g) => signal('toggle_flip', g.steps, `${label(g.target)} was flipped ${String(g.steps.length)} times (${g.target.selector})`, g.target));
+}
+
 /**
  * A click landed on an element that has no role: a `div` or `span` made clickable with a handler
  * or a tabindex. Assistive technology announces it as plain text, not as something to operate,
@@ -768,6 +798,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectVagueButtons(session),
     ...detectAmbiguousFields(session),
     ...detectLockedFields(session),
+    ...detectToggleFlips(session),
     ...detectNoRole(session),
     ...detectEmptyLinks(session),
     ...detectDisabledClicks(session),
