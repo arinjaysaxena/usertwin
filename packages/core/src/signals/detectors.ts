@@ -20,6 +20,7 @@ export type SignalKind =
   | 'ambiguous_field'
   | 'locked_field'
   | 'toggle_flip'
+  | 'stuck_toggle'
   | 'no_role'
   | 'empty_link'
   | 'disabled_click'
@@ -46,6 +47,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   ambiguous_field: 1,
   locked_field: 2,
   toggle_flip: 2,
+  stuck_toggle: 2,
   no_role: 1,
   empty_link: 2,
   disabled_click: 2,
@@ -625,6 +627,43 @@ export function detectToggleFlips(session: Trajectory): FrictionSignal[] {
 }
 
 /**
+ * A control that announces a state (a checkbox or switch with `checked`, or any control with
+ * `expanded`) was clicked and looked exactly as before on the next step of the same page: it did not
+ * toggle, so the person cannot tell whether the click registered (WCAG 4.1.2, 3.2.2). Radio buttons are
+ * left alone because clicking the selected one legitimately changes nothing. The follow-up is the next
+ * step on the same page that still shows the element; a click on the last step, a step that failed to
+ * run and a click that left the page cannot be judged and are not counted. One signal per element and
+ * page, listing every click.
+ */
+export function detectStuckToggles(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget; state: string }>();
+  const { steps } = session;
+  for (let i = 0; i + 1 < steps.length; i++) {
+    const step = steps[i];
+    const next = steps[i + 1];
+    if (!step || !next || !step.outcome.ok || step.action.action !== 'click' || pathOf(step.url) !== pathOf(next.url)) continue;
+    const action = step.action;
+    const before = step.marks.find((m) => m.mark === action.mark);
+    if (!before || before.role === 'radio' || before.state.disabled === true) continue;
+    const after = next.marks.find((m) => m.selector === before.selector);
+    if (!after) continue;
+    const field = before.state.checked !== undefined ? 'checked' : before.state.expanded !== undefined ? 'expanded' : undefined;
+    if (field === undefined || before.state[field] === undefined || before.state[field] !== after.state[field]) continue;
+    const key = `${pathOf(step.url)}\u0000${before.selector}`;
+    const group = groups.get(key) ?? {
+      steps: [],
+      target: { role: before.role, name: before.name, selector: before.selector },
+      state: `${field === 'checked' ? 'checked' : 'expanded'}=${String(before.state[field])}`,
+    };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('stuck_toggle', g.steps, `${label(g.target)} did not change state when clicked (${g.state}, ${g.target.selector})`, g.target),
+  );
+}
+
+/**
  * A click landed on an element that has no role: a `div` or `span` made clickable with a handler
  * or a tabindex. Assistive technology announces it as plain text, not as something to operate,
  * and it has no keyboard behaviour of its own (WCAG 4.1.2, 2.1.1). One signal per element and
@@ -799,6 +838,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectAmbiguousFields(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
+    ...detectStuckToggles(session),
     ...detectNoRole(session),
     ...detectEmptyLinks(session),
     ...detectDisabledClicks(session),

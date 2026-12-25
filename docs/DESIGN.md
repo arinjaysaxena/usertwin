@@ -80,6 +80,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 | Ambiguous field | a field is typed into or chosen from although other fields on the page have the same name, so the name does not say which is which (WCAG 2.4.6, 3.3.2) |
 | Locked field | a field that is `disabled`, `aria-disabled` or `readonly` is typed into or chosen from, a value that looks editable but is not (counts attempts that failed to run too) |
 | Toggle flip | a checkbox or switch is clicked three or more times on one page, so the person cannot tell its state or what it does (failed clicks are not counted) |
+| Stuck toggle | a checkbox, switch or disclosure that reports a state (`checked`, `expanded`) looks the same on the next step of the page after a click, so the person cannot tell whether the click registered (WCAG 4.1.2, 3.2.2; radios and clicks that cannot be followed up are skipped) |
 | Empty link | a click lands on a link whose `href` is empty, `#` or a `javascript:` URL, a button in disguise (WCAG 4.1.2, 2.4.4) |
 | Small target | a touch persona taps a control smaller than 24 by 24 CSS pixels (WCAG 2.5.8; links in text are exempt) |
 | Give-up | the session ends via `give_up` or by exhausting its budget |

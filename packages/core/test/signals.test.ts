@@ -11,6 +11,7 @@ import {
   detectRageClicks,
   detectRetypes,
   detectToggleFlips,
+  detectStuckToggles,
   detectLowContrast,
   detectScrollThrash,
   detectNoFocusIndicator,
@@ -635,6 +636,50 @@ describe('toggles that are flipped again and again', () => {
     expect(detectToggleFlips(session([{ action: click(0) }, { action: click(0) }, { action: click(0) }]))).toEqual([]);
     const three = asCheckbox(session([{ action: click(0) }, { action: click(0) }, { action: click(0) }]));
     expect(detectSignals(three).map((x) => x.kind)).toContain('toggle_flip');
+  });
+});
+
+describe('toggles that do not toggle', () => {
+  interface Seen {
+    checked?: boolean;
+    expanded?: boolean;
+    disabled?: boolean;
+  }
+  /** One step per entry: the toggle `#sub` (mark 0) as it looks on that step, plus what the step does. */
+  const toggles = (seen: Seen[], role = 'checkbox', over: Partial<StepSpec>[] = []): Trajectory => {
+    const base = session(seen.map((_, i) => ({ action: click(0), ...(over[i] ?? {}) })));
+    return {
+      ...base,
+      steps: base.steps.map((step, i) => ({
+        ...step,
+        marks: step.marks.map((m) => (m.mark === 0 ? { ...m, tag: 'input', role, name: 'Subscribe', selector: '#sub', state: seen[i] ?? {} } : m)),
+      })),
+    };
+  };
+
+  it('flags a click after which the checkbox or switch looks the same, one signal listing every such click', () => {
+    const found = detectStuckToggles(toggles([{ checked: false }, { checked: false }, { checked: false }, { checked: true }]));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'stuck_toggle', steps: [0, 1], weight: 2, target: { role: 'checkbox', name: 'Subscribe', selector: '#sub' } });
+    expect(found[0]?.detail).toBe('checkbox "Subscribe" did not change state when clicked (checked=false, #sub)');
+    expect(detectStuckToggles(toggles([{ checked: true }, { checked: true }], 'switch'))).toHaveLength(1);
+  });
+
+  it('flags a disclosure that does not open or close', () => {
+    const found = detectStuckToggles(toggles([{ expanded: false }, { expanded: false }], 'button'));
+    expect(found.map((f) => f.detail)).toEqual(['button "Subscribe" did not change state when clicked (expanded=false, #sub)']);
+  });
+
+  it('ignores controls that did change, radios, disabled controls, stateless controls, failed clicks, the last step and page changes', () => {
+    expect(detectStuckToggles(toggles([{ checked: false }, { checked: true }, { checked: false }]))).toEqual([]);
+    expect(detectStuckToggles(toggles([{ checked: true }, { checked: true }], 'radio'))).toEqual([]);
+    expect(detectStuckToggles(toggles([{}, {}], 'button'))).toEqual([]);
+    expect(detectStuckToggles(toggles([{ checked: false }, { checked: false }], 'checkbox', [{ ok: false }]))).toEqual([]);
+    expect(detectStuckToggles(toggles([{ checked: false }]))).toEqual([]);
+    expect(detectStuckToggles(toggles([{ checked: false }, { checked: false }], 'checkbox', [{}, { url: 'http://x/b' }]))).toEqual([]);
+    const disabled = toggles([{ checked: false, disabled: true }, { checked: false }]);
+    expect(detectStuckToggles(disabled)).toEqual([]);
+    expect(detectSignals(toggles([{ checked: false }, { checked: false }])).map((x) => x.kind)).toContain('stuck_toggle');
   });
 });
 
