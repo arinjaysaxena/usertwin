@@ -23,6 +23,7 @@ export type SignalKind =
   | 'stuck_toggle'
   | 'no_role'
   | 'empty_link'
+  | 'unannounced_file'
   | 'disabled_click'
   | 'give_up';
 
@@ -50,6 +51,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   stuck_toggle: 2,
   no_role: 1,
   empty_link: 2,
+  unannounced_file: 1,
   disabled_click: 2,
   give_up: 5,
 };
@@ -722,6 +724,67 @@ export function detectEmptyLinks(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** File types a link can lead to, with the words that announce each one in the link text. */
+const FILE_TYPES: Readonly<Record<string, readonly string[]>> = {
+  pdf: ['pdf'],
+  doc: ['doc', 'word'],
+  docx: ['doc', 'word'],
+  xls: ['xls', 'excel', 'spreadsheet'],
+  xlsx: ['xls', 'excel', 'spreadsheet'],
+  csv: ['csv', 'spreadsheet'],
+  ppt: ['ppt', 'powerpoint', 'slides'],
+  pptx: ['ppt', 'powerpoint', 'slides'],
+  zip: ['zip', 'archive'],
+};
+
+/**
+ * The file type a link's `href` points at when it is a document or archive (`pdf`, `docx`, `xlsx`,
+ * `pptx`, `csv`, `zip`, ...) that the text of the link does not announce; `undefined` for an
+ * ordinary page link, a file the text names ("Annual report (PDF)", "Download the Excel sheet") or
+ * a text that says it is a download.
+ */
+export function unannouncedFileType(href: string | undefined, name: string): string | undefined {
+  if (!href) return undefined;
+  let pathname: string;
+  try {
+    pathname = new URL(href, 'http://localhost/').pathname;
+  } catch {
+    return undefined;
+  }
+  const extension = /\.([A-Za-z0-9]+)$/.exec(pathname)?.[1]?.toLowerCase();
+  const words = extension === undefined ? undefined : FILE_TYPES[extension];
+  if (extension === undefined || words === undefined) return undefined;
+  const text = normaliseLinkText(name).split(' ');
+  if (text.includes('download') || text.includes('file') || words.some((word) => text.includes(word))) return undefined;
+  return extension;
+}
+
+/**
+ * A click landed on a link to a document or archive (PDF, Word, Excel, PowerPoint, CSV, ZIP) whose
+ * text does not say so. The person expects a page, gets a download or a viewer, and cannot choose
+ * to skip a large file or know which program is needed (WCAG 2.4.4, technique G201). One signal per
+ * element and page, listing every click. Links whose text names the type or says "download", and
+ * steps that failed to run, are not counted.
+ */
+export function detectUnannouncedFiles(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget; type: string }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const action = step.action;
+    const mark = step.marks.find((m) => m.mark === action.mark);
+    if (mark?.role !== 'link') continue;
+    const type = unannouncedFileType(mark.href, mark.name);
+    if (type === undefined) continue;
+    const key = `${pathOf(step.url)}\u0000${mark.selector}`;
+    const group = groups.get(key) ?? { steps: [], target: { role: mark.role, name: mark.name, selector: mark.selector }, type };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('unannounced_file', g.steps, `${label(g.target)} opens a .${g.type} file without saying so (${g.target.selector})`, g.target),
+  );
+}
+
 /** Button names that describe the control instead of what it does, compared after normalising (see `isVagueButtonName`). */
 const VAGUE_BUTTON_NAMES = new Set(['button', 'a button', 'click', 'click here', 'tap here', 'press', 'press here', 'here', 'untitled', 'submit button', 'push']);
 
@@ -841,6 +904,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectStuckToggles(session),
     ...detectNoRole(session),
     ...detectEmptyLinks(session),
+    ...detectUnannouncedFiles(session),
     ...detectDisabledClicks(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),

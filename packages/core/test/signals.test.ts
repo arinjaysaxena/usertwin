@@ -26,6 +26,8 @@ import {
   detectLockedFields,
   detectNoRole,
   detectEmptyLinks,
+  detectUnannouncedFiles,
+  unannouncedFileType,
   isEmptyHref,
   detectDisabledClicks,
   isVagueLinkText,
@@ -750,6 +752,64 @@ describe('links that go nowhere', () => {
 
   it('is part of the session signals', () => {
     expect(detectSignals(withMark(session([{ action: click(0) }]), link('javascript:void(0)'))).map((x) => x.kind)).toContain('empty_link');
+  });
+});
+
+describe('links that open a file without saying so', () => {
+  const link = (href: string | undefined, name: string, over: { role?: string } = {}) => ({
+    mark: 0,
+    tag: 'a',
+    role: over.role ?? 'link',
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '.report',
+    ...(href === undefined ? {} : { href }),
+  });
+  const withMark = (s: Trajectory, mark: ReturnType<typeof link>): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks: [mark] })),
+  });
+
+  it('names the file type only when the link text does not announce it', () => {
+    expect(unannouncedFileType('/files/report.pdf', 'Annual report')).toBe('pdf');
+    expect(unannouncedFileType('https://x.test/a/Budget.XLSX?v=2#top', 'Budget')).toBe('xlsx');
+    expect(unannouncedFileType('/deck.pptx', 'Slides for the talk')).toBeUndefined();
+    expect(unannouncedFileType('/data.csv', 'All the numbers')).toBe('csv');
+    expect(unannouncedFileType('/all.zip', 'Everything')).toBe('zip');
+    for (const [href, name] of [
+      ['/r.pdf', 'Annual report (PDF, 2 MB)'],
+      ['/r.docx', 'Contract in Word format'],
+      ['/r.xls', 'Excel sheet'],
+      ['/r.csv', 'Spreadsheet of results'],
+      ['/r.zip', 'Download everything'],
+      ['/r.pdf', 'Get the file'],
+    ] as const) {
+      expect(unannouncedFileType(href, name)).toBeUndefined();
+    }
+    for (const href of ['/pricing', '/index.html', '/a.tar.gz', '/pdf', '/docs/', 'mailto:a@b.c', '', undefined]) {
+      expect(unannouncedFileType(href, 'Annual report')).toBeUndefined();
+    }
+  });
+
+  it('flags clicks once per element and page, listing every click', () => {
+    const s = withMark(session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]), link('/files/report.pdf', 'Annual report'));
+    const found = detectUnannouncedFiles(s);
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'unannounced_file', steps: [0, 1], weight: 1, target: { role: 'link', name: 'Annual report', selector: '.report' } });
+    expect(found[0]?.detail).toBe('link "Annual report" opens a .pdf file without saying so (.report)');
+    expect(found[1]?.steps).toEqual([2]);
+  });
+
+  it('ignores announced files, non-links, failed clicks and other actions', () => {
+    expect(detectUnannouncedFiles(withMark(session([{ action: click(0) }]), link('/r.pdf', 'Annual report (PDF)')))).toEqual([]);
+    expect(detectUnannouncedFiles(withMark(session([{ action: click(0) }]), link('/r.pdf', 'Annual report', { role: 'button' })))).toEqual([]);
+    expect(detectUnannouncedFiles(withMark(session([{ action: click(0), ok: false }]), link('/r.pdf', 'Annual report')))).toEqual([]);
+    expect(detectUnannouncedFiles(withMark(session([{ action: scroll('down') }]), link('/r.pdf', 'Annual report')))).toEqual([]);
+  });
+
+  it('is part of the session signals', () => {
+    expect(detectSignals(withMark(session([{ action: click(0) }]), link('/r.pdf', 'Annual report'))).map((x) => x.kind)).toContain('unannounced_file');
   });
 });
 

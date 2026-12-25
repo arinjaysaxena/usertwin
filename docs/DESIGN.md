@@ -82,6 +82,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 | Toggle flip | a checkbox or switch is clicked three or more times on one page, so the person cannot tell its state or what it does (failed clicks are not counted) |
 | Stuck toggle | a checkbox, switch or disclosure that reports a state (`checked`, `expanded`) looks the same on the next step of the page after a click, so the person cannot tell whether the click registered (WCAG 4.1.2, 3.2.2; radios and clicks that cannot be followed up are skipped) |
 | Empty link | a click lands on a link whose `href` is empty, `#` or a `javascript:` URL, a button in disguise (WCAG 4.1.2, 2.4.4) |
+| Unannounced file | a click lands on a link to a document or archive (`pdf`, `doc(x)`, `xls(x)`, `ppt(x)`, `csv`, `zip`) whose text neither names the type nor says "download", so the person cannot choose to skip a large file or know which program opens it (WCAG 2.4.4) |
 | Small target | a touch persona taps a control smaller than 24 by 24 CSS pixels (WCAG 2.5.8; links in text are exempt) |
 | Give-up | the session ends via `give_up` or by exhausting its budget |
 

@@ -176,6 +176,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   stuck_toggle: 'the control looks like a toggle but does not change when clicked',
   no_role: 'the clickable element has no role',
   empty_link: 'the link goes nowhere',
+  unannounced_file: 'the link opens a file without saying so',
   disabled_click: 'the control is disabled and gives no way forward',
   small_target: 'the tap target is too small for touch',
   give_up: 'users gave up',
