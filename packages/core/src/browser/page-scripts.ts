@@ -34,6 +34,8 @@ export interface MarkedElement {
   /** Stable CSS path (ids and data attributes win over structural position). */
   selector: string;
   href?: string;
+  /** The link asks to open in a new window or tab (`target` is `_blank`). */
+  newWindow?: boolean;
   /** Contrast ratio of the control's text against its background (floored to two decimals), when it could be measured. */
   contrast?: number;
   /** The text is large by WCAG (24px, or 18.66px and bold), so 3:1 is enough. */
@@ -313,6 +315,7 @@ export function scanMarksInPage(args: {
       selector: cssPath(el),
     };
     if (href !== null) out.href = href;
+    if (el.tagName === 'A' && /^_blank$/i.test(el.getAttribute('target')?.trim() ?? '')) out.newWindow = true;
     const measured = measureContrast(el);
     if (measured) {
       out.contrast = measured.contrast;

@@ -129,6 +129,18 @@ describe('observe', () => {
   });
 });
 
+describe('new-window links', () => {
+  it('flags links that ask for a new window, in any letter case, and no other element', async () => {
+    const page = await browser.newPage();
+    await page.setContent(
+      '<a href="/a" target="_blank">A</a><a href="/b" target=" _BLANK ">B</a><a href="/c" target="_self">C</a><a href="/d">D</a><button target="_blank">E</button>',
+    );
+    const { marks } = await markElements(page);
+    await page.close();
+    expect(marks.map((m) => m.newWindow)).toEqual([true, true, undefined, undefined, undefined]);
+  });
+});
+
 describe('text contrast of marks', () => {
   async function measure(html: string) {
     const page = await browser.newPage();

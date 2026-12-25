@@ -27,6 +27,8 @@ import {
   detectNoRole,
   detectEmptyLinks,
   detectUnannouncedFiles,
+  detectNewWindows,
+  announcesNewWindow,
   unannouncedFileType,
   isEmptyHref,
   detectDisabledClicks,
@@ -810,6 +812,50 @@ describe('links that open a file without saying so', () => {
 
   it('is part of the session signals', () => {
     expect(detectSignals(withMark(session([{ action: click(0) }]), link('/r.pdf', 'Annual report'))).map((x) => x.kind)).toContain('unannounced_file');
+  });
+});
+
+describe('new windows', () => {
+  const link = (name: string, newWindow: boolean | undefined, over: { role?: string } = {}) => ({
+    mark: 0,
+    tag: 'a',
+    role: over.role ?? 'link',
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '.terms',
+    ...(newWindow === undefined ? {} : { newWindow }),
+  });
+  const withMark = (s: Trajectory, mark: ReturnType<typeof link>): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks: [mark] })),
+  });
+
+  it('recognises link text that announces a new window', () => {
+    for (const name of ['Terms (opens in a new tab)', 'Help - new window', 'External link: docs', 'Opens in new window', 'Popup help']) expect(announcesNewWindow(name)).toBe(true);
+    for (const name of ['Terms', 'Newsletter', 'Windows 11 guide']) expect(announcesNewWindow(name)).toBe(false);
+  });
+
+  it('flags clicks once per element and page, listing every click', () => {
+    const s = withMark(session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]), link('Terms', true));
+    const found = detectNewWindows(s);
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'new_window', steps: [0, 1], weight: 1, target: { role: 'link', name: 'Terms', selector: '.terms' } });
+    expect(found[0]?.detail).toBe('link "Terms" opens in a new window without saying so (.terms)');
+    expect(found[1]?.steps).toEqual([2]);
+  });
+
+  it('ignores announced links, same-window links, non-links, failed clicks and other actions', () => {
+    expect(detectNewWindows(withMark(session([{ action: click(0) }]), link('Terms (opens in a new tab)', true)))).toEqual([]);
+    expect(detectNewWindows(withMark(session([{ action: click(0) }]), link('Terms', undefined)))).toEqual([]);
+    expect(detectNewWindows(withMark(session([{ action: click(0) }]), link('Terms', false)))).toEqual([]);
+    expect(detectNewWindows(withMark(session([{ action: click(0) }]), link('Terms', true, { role: 'button' })))).toEqual([]);
+    expect(detectNewWindows(withMark(session([{ action: click(0), ok: false }]), link('Terms', true)))).toEqual([]);
+    expect(detectNewWindows(withMark(session([{ action: scroll('down') }]), link('Terms', true)))).toEqual([]);
+  });
+
+  it('is part of the session signals', () => {
+    expect(detectSignals(withMark(session([{ action: click(0) }]), link('Terms', true))).map((x) => x.kind)).toContain('new_window');
   });
 });
 

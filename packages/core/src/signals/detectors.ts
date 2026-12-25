@@ -24,6 +24,7 @@ export type SignalKind =
   | 'no_role'
   | 'empty_link'
   | 'unannounced_file'
+  | 'new_window'
   | 'disabled_click'
   | 'give_up';
 
@@ -52,6 +53,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   no_role: 1,
   empty_link: 2,
   unannounced_file: 1,
+  new_window: 1,
   disabled_click: 2,
   give_up: 5,
 };
@@ -785,6 +787,41 @@ export function detectUnannouncedFiles(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** Words that tell a reader a link opens somewhere new, compared against the normalised link text. */
+const NEW_WINDOW_WORDS = ['window', 'tab', 'popup', 'external'];
+
+/**
+ * True when the text of a link says it opens in a new window or tab ("Terms (opens in a new tab)",
+ * "External link", "New window"), the warning WCAG technique G201 asks for.
+ */
+export function announcesNewWindow(name: string): boolean {
+  const text = normaliseLinkText(name).split(' ');
+  return NEW_WINDOW_WORDS.some((word) => text.includes(word)) || (text.includes('new') && text.includes('opens'));
+}
+
+/**
+ * A click landed on a link that opens in a new window or tab (`target="_blank"`) without the link
+ * text saying so. The person loses the back button, may not notice the new context and has to find
+ * their way back (WCAG 3.2.5, technique G201). One signal per element and page, listing every
+ * click. Links whose text announces the new window and steps that failed to run are not counted.
+ */
+export function detectNewWindows(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const action = step.action;
+    const mark = step.marks.find((m) => m.mark === action.mark);
+    if (mark?.role !== 'link' || mark.newWindow !== true || announcesNewWindow(mark.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${mark.selector}`;
+    const group = groups.get(key) ?? { steps: [], target: { role: mark.role, name: mark.name, selector: mark.selector } };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('new_window', g.steps, `${label(g.target)} opens in a new window without saying so (${g.target.selector})`, g.target),
+  );
+}
+
 /** Button names that describe the control instead of what it does, compared after normalising (see `isVagueButtonName`). */
 const VAGUE_BUTTON_NAMES = new Set(['button', 'a button', 'click', 'click here', 'tap here', 'press', 'press here', 'here', 'untitled', 'submit button', 'push']);
 
@@ -905,6 +942,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectNoRole(session),
     ...detectEmptyLinks(session),
     ...detectUnannouncedFiles(session),
+    ...detectNewWindows(session),
     ...detectDisabledClicks(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
