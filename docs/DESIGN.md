@@ -85,6 +85,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 | New window | a click lands on a link with `target="_blank"` whose text does not say it opens a new window or tab ("window", "tab", "external", "opens in a new ..."), so the person loses the back button without warning (WCAG 3.2.5) |
 | Unannounced file | a click lands on a link to a document or archive (`pdf`, `doc(x)`, `xls(x)`, `ppt(x)`, `csv`, `zip`) whose text neither names the type nor says "download", so the person cannot choose to skip a large file or know which program opens it (WCAG 2.4.4) |
 | Silent validation | a button is clicked while required fields (empty, enabled text fields or unchecked checkboxes) are on the page and nothing visible happens, so the form refuses without saying what is missing (WCAG 3.3.1); reported instead of the dead click it explains, and a click that shows a validation message is not flagged |
+| Unexplained invalid field | a field is entered at least twice on one page and the next step still shows it marked invalid (`aria-invalid`) while the entry produced no validation message, so the person has to guess the expected format (WCAG 3.3.1, 3.3.3); one signal per field and page |
 | Small target | a touch persona taps a control smaller than 24 by 24 CSS pixels (WCAG 2.5.8; links in text are exempt) |
 | Give-up | the session ends via `give_up` or by exhausting its budget |
 

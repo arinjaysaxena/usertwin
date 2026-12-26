@@ -180,6 +180,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   new_window: 'the link opens in a new window without saying so',
   disabled_click: 'the control is disabled and gives no way forward',
   silent_validation: 'the form refuses silently, without saying which required field is missing',
+  unexplained_invalid: 'the field stays invalid after people correct it, and the page never says what is wrong',
   small_target: 'the tap target is too small for touch',
   give_up: 'users gave up',
 };

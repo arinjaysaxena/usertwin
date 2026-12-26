@@ -33,6 +33,7 @@ import {
   isEmptyHref,
   detectDisabledClicks,
   detectSilentValidations,
+  detectUnexplainedInvalid,
   isVagueLinkText,
   type Action,
   type RecordedEffect,
@@ -904,6 +905,41 @@ describe('silent validation', () => {
     expect(calls(withMarks(session([{ action: click(1), effect: none }]), [field(2, 'Email')]))).toEqual([]);
     expect(calls(withMarks(session([{ action: click(0), effect: none, ok: false }]), [field(1, 'Email')]))).toEqual([]);
     expect(calls(withMarks(session([{ action: scroll('down'), effect: none }]), [field(1, 'Email')]))).toEqual([]);
+  });
+});
+
+describe('unexplained invalid fields', () => {
+  const email = (invalid: boolean) => ({ mark: 2, tag: 'input', role: 'textbox', name: 'Phone', state: invalid ? { invalid: true } : {}, box: { x: 0, y: 0, w: 1, h: 1 }, selector: '#phone' });
+  const type = (mark = 2): Action => ({ action: 'type', mark, text: '555', think_aloud: 'trying' });
+  const build = (specs: StepSpec[], states: boolean[]): Trajectory => {
+    const s = session(specs);
+    return { ...s, steps: s.steps.map((step, i) => ({ ...step, marks: [...step.marks, email(states[i] ?? false)] })) };
+  };
+
+  it('flags a field entered twice that stayed invalid, once per field and page, listing every entry', () => {
+    const s = build([{ action: type(), effect: effect('input') }, { action: type(), effect: effect('input') }, { action: type(), effect: effect('input') }, { action: click(0) }], [false, true, true, true]);
+    const found = detectUnexplainedInvalid(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'unexplained_invalid', steps: [0, 1, 2], weight: 3, target: { role: 'textbox', name: 'Phone', selector: '#phone' } });
+    expect(found[0]?.detail).toBe('textbox "Phone" was entered 3 times and stayed invalid without saying why (#phone)');
+  });
+
+  it('needs two such entries and ignores entries that showed a message', () => {
+    expect(detectUnexplainedInvalid(build([{ action: type() }, { action: click(0) }], [false, true]))).toEqual([]);
+    const withMessage = build([{ action: type(), effect: effect('validation', ['Use 10 digits']) }, { action: type(), effect: effect('validation', ['Use 10 digits']) }, { action: click(0) }], [false, true, true]);
+    expect(detectUnexplainedInvalid(withMessage)).toEqual([]);
+  });
+
+  it('ignores valid fields, failed entries, entries on the last step and a page change', () => {
+    expect(detectUnexplainedInvalid(build([{ action: type() }, { action: type() }, { action: click(0) }], [false, false, false]))).toEqual([]);
+    expect(detectUnexplainedInvalid(build([{ action: type(), ok: false }, { action: type(), ok: false }, { action: click(0) }], [false, true, true]))).toEqual([]);
+    expect(detectUnexplainedInvalid(build([{ action: type() }, { action: type() }], [true, true]))).toEqual([]);
+    expect(detectUnexplainedInvalid(build([{ action: type() }, { action: type(), url: 'http://x/b' }, { action: type(), url: 'http://x/b' }], [false, true, true]))).toHaveLength(0);
+  });
+
+  it('is part of the session signals', () => {
+    const s = build([{ action: type() }, { action: type() }, { action: click(0) }], [false, true, true]);
+    expect(detectSignals(s).map((x) => x.kind)).toContain('unexplained_invalid');
   });
 });
 

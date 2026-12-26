@@ -27,6 +27,7 @@ export type SignalKind =
   | 'new_window'
   | 'disabled_click'
   | 'silent_validation'
+  | 'unexplained_invalid'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -57,6 +58,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   new_window: 1,
   disabled_click: 2,
   silent_validation: 3,
+  unexplained_invalid: 3,
   give_up: 5,
 };
 
@@ -918,6 +920,33 @@ export function detectSilentValidations(session: Trajectory): FrictionSignal[] {
   });
 }
 
+/**
+ * A field was typed into repeatedly and the page kept it marked invalid (`aria-invalid`) after each
+ * entry without ever saying what is wrong: no validation message appeared with those entries
+ * (WCAG 3.3.1, 3.3.3). The person is left guessing the format. An entry counts when the next step,
+ * on the same page, shows the same field still invalid and the entry produced no message. One
+ * signal per field and page, listing every such entry, once there are at least two. Entries that
+ * failed to run are not counted.
+ */
+export function detectUnexplainedInvalid(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  session.steps.forEach((step, at) => {
+    if (step.action.action !== 'type' || !step.outcome.ok) return;
+    if ((step.effect?.messages.length ?? 0) > 0) return;
+    const target = targetOf(step);
+    const next = session.steps[at + 1];
+    if (!target || !next || pathOf(next.url) !== pathOf(step.url)) return;
+    if (next.marks.find((m) => m.selector === target.selector)?.state.invalid !== true) return;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  });
+  return [...groups.values()]
+    .filter((g) => g.steps.length >= 2)
+    .map((g) => signal('unexplained_invalid', g.steps, `${label(g.target)} was entered ${String(g.steps.length)} times and stayed invalid without saying why (${g.target.selector})`, g.target));
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -989,6 +1018,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectNewWindows(session),
     ...detectDisabledClicks(session),
     ...detectSilentValidations(session),
+    ...detectUnexplainedInvalid(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
     ...detectSmallTargets(session, o),

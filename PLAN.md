@@ -102,3 +102,4 @@ Rules for v1:
 - [x] Flag links that open a file without saying so: an `unannounced_file` friction signal for a click on a link to a PDF, Office, CSV or ZIP file whose text does not name the type (WCAG 2.4.4)
 - [x] Flag links that open a new window without saying so: a `new_window` friction signal for a click on a `target="_blank"` link whose text does not announce it (WCAG 3.2.5)
 - [x] Flag forms that refuse silently: a `silent_validation` friction signal for a button click that does nothing while required fields are empty, in place of the dead click (WCAG 3.3.1)
+- [x] Flag fields that stay invalid without saying why: an `unexplained_invalid` signal for repeated entries into a field the page keeps marked invalid with no validation message
