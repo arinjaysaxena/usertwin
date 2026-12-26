@@ -34,6 +34,8 @@ import {
   detectDisabledClicks,
   detectSilentValidations,
   detectUnexplainedInvalid,
+  detectUnmarkedRequired,
+  namesRequirement,
   isVagueLinkText,
   type Action,
   type RecordedEffect,
@@ -940,6 +942,43 @@ describe('unexplained invalid fields', () => {
   it('is part of the session signals', () => {
     const s = build([{ action: type() }, { action: type() }, { action: click(0) }], [false, true, true]);
     expect(detectSignals(s).map((x) => x.kind)).toContain('unexplained_invalid');
+  });
+});
+
+describe('unmarked required fields', () => {
+  const field = (state: Record<string, boolean>, name = 'Phone') => ({ mark: 2, tag: 'input', role: 'textbox', name, state, box: { x: 0, y: 0, w: 1, h: 1 }, selector: '#phone' });
+  const build = (specs: StepSpec[], states: Record<string, boolean>[], name?: string): Trajectory => {
+    const s = session(specs);
+    return { ...s, steps: s.steps.map((step, i) => ({ ...step, marks: [...step.marks, field(states[i] ?? {}, name)] })) };
+  };
+
+  it('flags a field that turns invalid after a click without ever being marked required, once per field and page', () => {
+    const s = build([{ action: click() }, { action: click() }, { action: click() }], [{}, { invalid: true }, { invalid: true }]);
+    const found = detectUnmarkedRequired(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'unmarked_required', steps: [0], weight: 2, target: { role: 'textbox', name: 'Phone', selector: '#phone' } });
+    expect(found[0]?.detail).toBe('textbox "Phone" turned out to be required only after a click, and nothing marked it as required (#phone)');
+  });
+
+  it('ignores fields marked required, named as required, already invalid or disabled', () => {
+    expect(detectUnmarkedRequired(build([{ action: click() }, { action: click() }], [{ required: true }, { invalid: true }]))).toEqual([]);
+    expect(detectUnmarkedRequired(build([{ action: click() }, { action: click() }], [{}, { invalid: true }], 'Phone *'))).toEqual([]);
+    expect(detectUnmarkedRequired(build([{ action: click() }, { action: click() }], [{ invalid: true }, { invalid: true }]))).toEqual([]);
+    expect(detectUnmarkedRequired(build([{ action: click() }, { action: click() }], [{ disabled: true }, { invalid: true }]))).toEqual([]);
+  });
+
+  it('ignores failed clicks, non-clicks, the last step and a page change', () => {
+    expect(detectUnmarkedRequired(build([{ action: click(), ok: false }, { action: click() }], [{}, { invalid: true }]))).toEqual([]);
+    expect(detectUnmarkedRequired(build([{ action: scroll('down') }, { action: click() }], [{}, { invalid: true }]))).toEqual([]);
+    expect(detectUnmarkedRequired(build([{ action: click() }], [{ invalid: true }]))).toEqual([]);
+    expect(detectUnmarkedRequired(build([{ action: click() }, { action: click(), url: 'http://x/b' }], [{}, { invalid: true }]))).toEqual([]);
+  });
+
+  it('recognises names that state the requirement and is part of the session signals', () => {
+    expect(['Email (required)', 'Name *', 'Mandatory field'].every(namesRequirement)).toBe(true);
+    expect(namesRequirement('Phone')).toBe(false);
+    const s = build([{ action: click() }, { action: click() }], [{}, { invalid: true }]);
+    expect(detectSignals(s).map((x) => x.kind)).toContain('unmarked_required');
   });
 });
 

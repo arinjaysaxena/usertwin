@@ -28,6 +28,7 @@ export type SignalKind =
   | 'disabled_click'
   | 'silent_validation'
   | 'unexplained_invalid'
+  | 'unmarked_required'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -59,6 +60,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   disabled_click: 2,
   silent_validation: 3,
   unexplained_invalid: 3,
+  unmarked_required: 2,
   give_up: 5,
 };
 
@@ -947,6 +949,37 @@ export function detectUnexplainedInvalid(session: Trajectory): FrictionSignal[] 
     .map((g) => signal('unexplained_invalid', g.steps, `${label(g.target)} was entered ${String(g.steps.length)} times and stayed invalid without saying why (${g.target.selector})`, g.target));
 }
 
+/** True when a field's accessible name already says it is required ("required", "mandatory" or an asterisk). */
+export function namesRequirement(name: string): boolean {
+  return /\brequired\b|\bmandatory\b|\*/i.test(name);
+}
+
+/**
+ * A field was only found to be required after a click: the next step on the same page shows it
+ * marked invalid although, on the step of the click, it carried neither `required` / `aria-required`
+ * nor a name that says so ("required", "mandatory", an asterisk) (WCAG 3.3.2). The person learns the
+ * rule by failing it. One signal per field and page, listing every such click.
+ */
+export function detectUnmarkedRequired(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  session.steps.forEach((step, at) => {
+    if (step.action.action !== 'click' || !step.outcome.ok) return;
+    const next = session.steps[at + 1];
+    if (!next || pathOf(next.url) !== pathOf(step.url)) return;
+    for (const after of next.marks) {
+      if (after.state.invalid !== true || !after.selector) continue;
+      const before = step.marks.find((m) => m.selector === after.selector);
+      if (!before || before.state.invalid === true || before.state.required === true || before.state.disabled === true) continue;
+      if (namesRequirement(before.name)) continue;
+      const key = `${pathOf(step.url)}\u0000${before.selector}`;
+      const group = groups.get(key) ?? { steps: [], target: { role: before.role, name: before.name, selector: before.selector } };
+      group.steps.push(step.index);
+      groups.set(key, group);
+    }
+  });
+  return [...groups.values()].map((g) => signal('unmarked_required', g.steps, `${label(g.target)} turned out to be required only after a click, and nothing marked it as required (${g.target.selector})`, g.target));
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -1019,6 +1052,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectDisabledClicks(session),
     ...detectSilentValidations(session),
     ...detectUnexplainedInvalid(session),
+    ...detectUnmarkedRequired(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
     ...detectSmallTargets(session, o),

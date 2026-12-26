@@ -103,3 +103,4 @@ Rules for v1:
 - [x] Flag links that open a new window without saying so: a `new_window` friction signal for a click on a `target="_blank"` link whose text does not announce it (WCAG 3.2.5)
 - [x] Flag forms that refuse silently: a `silent_validation` friction signal for a button click that does nothing while required fields are empty, in place of the dead click (WCAG 3.3.1)
 - [x] Flag fields that stay invalid without saying why: an `unexplained_invalid` signal for repeated entries into a field the page keeps marked invalid with no validation message
+- [x] Flag required fields that are not marked as required: an `unmarked_required` friction signal for a field that only turns invalid after a click, with nothing saying it was required (WCAG 3.3.2)
