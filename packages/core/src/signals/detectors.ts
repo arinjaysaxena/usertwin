@@ -26,6 +26,7 @@ export type SignalKind =
   | 'unannounced_file'
   | 'new_window'
   | 'disabled_click'
+  | 'silent_validation'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -55,6 +56,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   unannounced_file: 1,
   new_window: 1,
   disabled_click: 2,
+  silent_validation: 3,
   give_up: 5,
 };
 
@@ -139,12 +141,28 @@ function isDisabledTarget(step: TrajectoryStep): boolean {
   return step.marks.find((m) => m.mark === a.mark)?.state.disabled === true;
 }
 
+/** True when the click pointed at a button (not a link or a field). */
+function isButtonTarget(step: TrajectoryStep): boolean {
+  const a = step.action;
+  return a.action === 'click' && step.marks.find((m) => m.mark === a.mark)?.role === 'button';
+}
+
+/** Required, enabled fields (and required checkboxes) that were still empty on that step. */
+function emptyRequiredFields(step: TrajectoryStep): RecordedMark[] {
+  return step.marks.filter((m) => {
+    if (m.state.required !== true || m.state.disabled === true || m.state.readonly === true) return false;
+    if (m.role === 'checkbox') return m.state.checked === false;
+    return FIELD_ROLES.has(m.role) && (m.state.value ?? '') === '';
+  });
+}
+
 /** A click that landed (the action ran) but changed nothing a user could see or that left the browser. */
 export function detectDeadClicks(session: Trajectory): FrictionSignal[] {
   const out: FrictionSignal[] = [];
   for (const step of session.steps) {
     if (step.action.action !== 'click' || !step.outcome.ok || step.effect?.kind !== 'none') continue;
     if (isDisabledTarget(step)) continue; // reported as `disabled_click`
+    if (emptyRequiredFields(step).length > 0 && isButtonTarget(step)) continue; // reported as `silent_validation`
     const target = targetOf(step);
     out.push(signal('dead_click', [step.index], `click on ${label(target)} had no observable effect`, target));
   }
@@ -874,6 +892,32 @@ export function detectDisabledClicks(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/**
+ * A button was clicked while required fields on the page were still empty and nothing visible
+ * happened: the form refused silently, with no message saying which field is missing (WCAG 3.3.1).
+ * A click that produced a validation message is the page doing its job and is not flagged. It is
+ * reported instead of `dead_click`, never as well. One signal per button and page, listing every
+ * click and naming up to three of the empty fields.
+ */
+export function detectSilentValidations(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget; missing: string[] }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click' || step.effect?.kind !== 'none' || isDisabledTarget(step) || !isButtonTarget(step)) continue;
+    const missing = emptyRequiredFields(step);
+    const target = targetOf(step);
+    if (missing.length === 0 || !target) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target, missing: missing.map((m) => m.name || m.role) };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) => {
+    const names = g.missing.slice(0, 3).map((n) => `"${n}"`).join(', ');
+    const more = g.missing.length > 3 ? ` and ${String(g.missing.length - 3)} more` : '';
+    return signal('silent_validation', g.steps, `${label(g.target)} was clicked with required ${names}${more} empty and gave no message (${g.target.selector})`, g.target);
+  });
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -944,6 +988,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectUnannouncedFiles(session),
     ...detectNewWindows(session),
     ...detectDisabledClicks(session),
+    ...detectSilentValidations(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
     ...detectSmallTargets(session, o),

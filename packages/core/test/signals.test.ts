@@ -32,6 +32,7 @@ import {
   unannouncedFileType,
   isEmptyHref,
   detectDisabledClicks,
+  detectSilentValidations,
   isVagueLinkText,
   type Action,
   type RecordedEffect,
@@ -856,6 +857,53 @@ describe('new windows', () => {
 
   it('is part of the session signals', () => {
     expect(detectSignals(withMark(session([{ action: click(0) }]), link('Terms', true))).map((x) => x.kind)).toContain('new_window');
+  });
+});
+
+describe('silent validation', () => {
+  const field = (mark: number, name: string, state: object = { required: true }, role = 'textbox') => ({
+    mark, tag: 'input', role, name, state, box: { x: 0, y: 0, w: 1, h: 1 }, selector: `#f${String(mark)}`,
+  });
+  const submit = { mark: 0, tag: 'button', role: 'button', name: 'Pay', state: {}, box: { x: 0, y: 0, w: 1, h: 1 }, selector: '#pay' };
+  const withMarks = (s: Trajectory, marks: ReturnType<typeof field>[]): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks: [submit, ...marks] })),
+  });
+  const none = effect('none');
+
+  it('flags a button click that did nothing while required fields were empty, once per button and page', () => {
+    const s = withMarks(
+      session([{ action: click(0), effect: none }, { action: click(0), effect: none }, { action: click(0), effect: none, url: 'http://x/b' }]),
+      [field(1, 'Email'), field(2, 'Card', { required: true, value: '' }), field(3, 'Terms', { required: true, checked: false }, 'checkbox')],
+    );
+    const found = detectSilentValidations(s);
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'silent_validation', steps: [0, 1], weight: 3, target: { role: 'button', name: 'Pay', selector: '#pay' } });
+    expect(found[0]?.detail).toBe('button "Pay" was clicked with required "Email", "Card", "Terms" empty and gave no message (#pay)');
+    expect(found[1]?.steps).toEqual([2]);
+  });
+
+  it('says how many more fields are empty beyond three', () => {
+    const s = withMarks(session([{ action: click(0), effect: none }]), [1, 2, 3, 4, 5].map((n) => field(n, `F${String(n)}`)));
+    expect(detectSilentValidations(s)[0]?.detail).toContain('"F1", "F2", "F3" and 2 more empty');
+  });
+
+  it('replaces the dead click it explains, and leaves other dead clicks alone', () => {
+    const s = withMarks(session([{ action: click(0), effect: none }]), [field(1, 'Email')]);
+    const kinds = detectSignals(s).map((x) => x.kind);
+    expect(kinds).toContain('silent_validation');
+    expect(kinds).not.toContain('dead_click');
+    const plain = session([{ action: click(0), effect: none }]);
+    expect(detectSignals(plain).map((x) => x.kind)).toContain('dead_click');
+  });
+
+  it('ignores filled, optional, disabled and read-only fields, messages shown, links, failed clicks and other actions', () => {
+    const calls = (s: Trajectory) => detectSilentValidations(s);
+    expect(calls(withMarks(session([{ action: click(0), effect: none }]), [field(1, 'A', { required: true, value: 'x' }), field(2, 'B', {}), field(3, 'C', { required: true, disabled: true }), field(4, 'D', { required: true, readonly: true }), field(5, 'E', { required: true, checked: true }, 'checkbox')]))).toEqual([]);
+    expect(calls(withMarks(session([{ action: click(0), effect: effect('validation', ['Email is required']) }]), [field(1, 'Email')]))).toEqual([]);
+    expect(calls(withMarks(session([{ action: click(1), effect: none }]), [field(2, 'Email')]))).toEqual([]);
+    expect(calls(withMarks(session([{ action: click(0), effect: none, ok: false }]), [field(1, 'Email')]))).toEqual([]);
+    expect(calls(withMarks(session([{ action: scroll('down'), effect: none }]), [field(1, 'Email')]))).toEqual([]);
   });
 });
 

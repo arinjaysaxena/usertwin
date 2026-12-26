@@ -179,6 +179,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   unannounced_file: 'the link opens a file without saying so',
   new_window: 'the link opens in a new window without saying so',
   disabled_click: 'the control is disabled and gives no way forward',
+  silent_validation: 'the form refuses silently, without saying which required field is missing',
   small_target: 'the tap target is too small for touch',
   give_up: 'users gave up',
 };
