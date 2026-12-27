@@ -105,3 +105,4 @@ Rules for v1:
 - [x] Flag fields that stay invalid without saying why: an `unexplained_invalid` signal for repeated entries into a field the page keeps marked invalid with no validation message
 - [x] Flag required fields that are not marked as required: an `unmarked_required` friction signal for a field that only turns invalid after a click, with nothing saying it was required (WCAG 3.3.2)
 - [x] Flag typed text that vanishes: a `lost_input` friction signal for a field that is empty again after the person typed into it
+- [x] Flag fields that rewrite what people type: an `altered_input` friction signal for a field that keeps different letters and digits than were entered, such as a length limit that cuts the entry off

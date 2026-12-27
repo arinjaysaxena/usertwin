@@ -30,6 +30,7 @@ export type SignalKind =
   | 'unexplained_invalid'
   | 'unmarked_required'
   | 'lost_input'
+  | 'altered_input'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -63,6 +64,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   unexplained_invalid: 3,
   unmarked_required: 2,
   lost_input: 3,
+  altered_input: 2,
   give_up: 5,
 };
 
@@ -1018,6 +1020,48 @@ export function detectLostInput(session: Trajectory): FrictionSignal[] {
   });
 }
 
+/** Letters and digits only, lower-cased: what survives when a field merely reformats an entry (a phone mask, capitals). */
+function significant(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/** A value shortened for a message, so one pasted paragraph does not fill a finding. */
+function excerpt(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > 40 ? `${flat.slice(0, 39)}…` : flat;
+}
+
+/**
+ * A field keeps something other than what was typed: the step after a successful entry shows a value whose letters and
+ * digits differ from the text (a length limit that cuts it off, a field that rewrites or filters what it is given).
+ * Reformatting that keeps every letter and digit, such as a phone mask or capitals, is not judged, and neither is an
+ * emptied field (that is `lost_input`), a value that is not recorded, a locked field or a change of page. One signal
+ * per field and page, listing each typing step and the step that showed the different value.
+ */
+export function detectAlteredInput(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: Set<number>; target: SignalTarget; typed: string; kept: string }>();
+  session.steps.forEach((typed, at) => {
+    const action = typed.action;
+    if (action.action !== 'type' || !typed.outcome.ok) return;
+    const text = action.text.endsWith('\n') ? action.text.slice(0, -1) : action.text;
+    const target = targetOf(typed);
+    const next = session.steps[at + 1];
+    if (!target || !next || text.trim() === '' || pathOf(next.url) !== pathOf(typed.url)) return;
+    const mark = next.marks.find((m) => m.selector === target.selector);
+    const value = mark?.state.value;
+    if (!mark || value === undefined || value.trim() === '' || mark.state.disabled === true || mark.state.readonly === true) return;
+    if (significant(value) === significant(text)) return;
+    const key = `${pathOf(typed.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: new Set<number>(), target, typed: text, kept: value };
+    group.steps.add(typed.index).add(next.index);
+    groups.set(key, group);
+  });
+  return [...groups.values()].map((g) => {
+    const steps = [...g.steps].sort((a, b) => a - b);
+    return signal('altered_input', steps, `${label(g.target)} did not keep what was typed: entered "${excerpt(g.typed)}", the field shows "${excerpt(g.kept)}" (${g.target.selector})`, g.target);
+  });
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -1092,6 +1136,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectUnexplainedInvalid(session),
     ...detectUnmarkedRequired(session),
     ...detectLostInput(session),
+    ...detectAlteredInput(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
     ...detectSmallTargets(session, o),

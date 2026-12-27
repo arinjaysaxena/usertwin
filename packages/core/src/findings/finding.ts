@@ -183,6 +183,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   unexplained_invalid: 'the field stays invalid after people correct it, and the page never says what is wrong',
   unmarked_required: 'the field is required, but nothing says so until the form is submitted',
   lost_input: 'what people type into the field is lost, so they have to enter it again',
+  altered_input: 'the field changes what people type, so it keeps something other than what they entered',
   small_target: 'the tap target is too small for touch',
   give_up: 'users gave up',
 };

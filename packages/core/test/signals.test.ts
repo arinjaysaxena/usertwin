@@ -35,6 +35,7 @@ import {
   detectSilentValidations,
   detectUnexplainedInvalid,
   detectLostInput,
+  detectAlteredInput,
   detectUnmarkedRequired,
   namesRequirement,
   isVagueLinkText,
@@ -1024,6 +1025,55 @@ describe('lost input', () => {
   it('is part of the session signals', () => {
     const s = build([{ action: typeInto() }, { action: click() }], ['', '']);
     expect(detectSignals(s).map((x) => x.kind)).toContain('lost_input');
+  });
+});
+
+describe('altered input', () => {
+  const typeInto = (text: string, mark = 2): Action => ({ action: 'type', mark, text, think_aloud: 'typing' });
+  const field = (value: string | undefined, extra: Record<string, boolean> = {}) => ({
+    mark: 2, tag: 'input', role: 'textbox', name: 'Phone', state: { ...(value === undefined ? {} : { value }), ...extra }, box: { x: 0, y: 0, w: 1, h: 1 }, selector: '#phone',
+  });
+  const build = (specs: StepSpec[], values: (string | undefined)[], extra: Record<string, boolean> = {}): Trajectory => {
+    const s = session(specs);
+    return { ...s, steps: s.steps.map((step, i) => ({ ...step, marks: [...step.marks, field(values[i], extra)] })) };
+  };
+
+  it('flags a field that keeps different text than was typed, listing both steps and quoting both values', () => {
+    const s = build([{ action: typeInto('0123456789') }, { action: click() }], ['', '01234']);
+    const found = detectAlteredInput(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'altered_input', steps: [0, 1], weight: 2, target: { role: 'textbox', name: 'Phone', selector: '#phone' } });
+    expect(found[0]?.detail).toBe('textbox "Phone" did not keep what was typed: entered "0123456789", the field shows "01234" (#phone)');
+  });
+
+  it('gives one signal per field and page and shortens long values', () => {
+    const long = 'a'.repeat(60);
+    const s = build([{ action: typeInto(long) }, { action: typeInto('b'.repeat(50)) }, { action: click() }], ['', 'a', 'b']);
+    const found = detectAlteredInput(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.steps).toEqual([0, 1, 2]);
+    expect(found[0]?.detail).toContain(`entered "${'a'.repeat(39)}…"`);
+  });
+
+  it('ignores reformatting, a submitted newline, an emptied field, unrecorded values and a kept value', () => {
+    expect(detectAlteredInput(build([{ action: typeInto('5551234567') }, { action: click() }], ['', '(555) 123-4567']))).toEqual([]);
+    expect(detectAlteredInput(build([{ action: typeInto('Ann') }, { action: click() }], ['', 'ANN']))).toEqual([]);
+    expect(detectAlteredInput(build([{ action: typeInto('ann\n') }, { action: click() }], ['', 'ann']))).toEqual([]);
+    expect(detectAlteredInput(build([{ action: typeInto('ann') }, { action: click() }], ['', '']))).toEqual([]);
+    expect(detectAlteredInput(build([{ action: typeInto('ann') }, { action: click() }], [undefined, undefined]))).toEqual([]);
+    expect(detectAlteredInput(build([{ action: typeInto('') }, { action: click() }], ['', 'x']))).toEqual([]);
+  });
+
+  it('ignores failed entries, locked fields, a change of page and a typing step that is last', () => {
+    expect(detectAlteredInput(build([{ action: typeInto('abc'), ok: false }, { action: click() }], ['', 'a']))).toEqual([]);
+    expect(detectAlteredInput(build([{ action: typeInto('abc') }, { action: click() }], ['', 'a'], { readonly: true }))).toEqual([]);
+    expect(detectAlteredInput(build([{ action: typeInto('abc') }, { action: click(), url: 'http://x/b' }], ['', 'a']))).toEqual([]);
+    expect(detectAlteredInput(build([{ action: click() }, { action: typeInto('abc') }], ['', '']))).toEqual([]);
+  });
+
+  it('is part of the session signals', () => {
+    const s = build([{ action: typeInto('0123456789') }, { action: click() }], ['', '01234']);
+    expect(detectSignals(s).map((x) => x.kind)).toContain('altered_input');
   });
 });
 
