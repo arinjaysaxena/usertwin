@@ -29,6 +29,7 @@ export type SignalKind =
   | 'silent_validation'
   | 'unexplained_invalid'
   | 'unmarked_required'
+  | 'lost_input'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -61,6 +62,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   silent_validation: 3,
   unexplained_invalid: 3,
   unmarked_required: 2,
+  lost_input: 3,
   give_up: 5,
 };
 
@@ -980,6 +982,42 @@ export function detectUnmarkedRequired(session: Trajectory): FrictionSignal[] {
   return [...groups.values()].map((g) => signal('unmarked_required', g.steps, `${label(g.target)} turned out to be required only after a click, and nothing marked it as required (${g.target.selector})`, g.target));
 }
 
+/**
+ * Text that was typed into a field is gone: a later step on the same page shows the field empty
+ * although the person never cleared it (an entry of empty text) or typed into it again. Reloading
+ * a form, a validation round trip or a controlled input that resets itself all do this, and the
+ * person has to retype everything. Password fields never record a value, so they are not judged.
+ * One signal per field and page, listing each typing step and the step that found the field empty.
+ */
+export function detectLostInput(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: Set<number>; target: SignalTarget }>();
+  session.steps.forEach((typed, at) => {
+    const action = typed.action;
+    if (action.action !== 'type' || !typed.outcome.ok || action.text.trim() === '') return;
+    const target = targetOf(typed);
+    if (!target) return;
+    const page = pathOf(typed.url);
+    for (const later of session.steps.slice(at + 1)) {
+      if (pathOf(later.url) !== page) return;
+      const mark = later.marks.find((m) => m.selector === target.selector);
+      if (!mark || mark.state.disabled === true || mark.state.readonly === true) continue;
+      if (mark.state.value?.trim() === '') {
+        const key = `${page}\u0000${target.selector}`;
+        const group = groups.get(key) ?? { steps: new Set<number>(), target };
+        group.steps.add(typed.index).add(later.index);
+        groups.set(key, group);
+        return;
+      }
+      const a = later.action;
+      if (a.action === 'type' && later.marks.find((m) => m.mark === a.mark)?.selector === target.selector) return;
+    }
+  });
+  return [...groups.values()].map((g) => {
+    const steps = [...g.steps].sort((a, b) => a - b);
+    return signal('lost_input', steps, `${label(g.target)} was emptied after it was typed into, so the entry was lost (${g.target.selector})`, g.target);
+  });
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -1053,6 +1091,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectSilentValidations(session),
     ...detectUnexplainedInvalid(session),
     ...detectUnmarkedRequired(session),
+    ...detectLostInput(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
     ...detectSmallTargets(session, o),

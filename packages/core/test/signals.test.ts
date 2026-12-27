@@ -34,6 +34,7 @@ import {
   detectDisabledClicks,
   detectSilentValidations,
   detectUnexplainedInvalid,
+  detectLostInput,
   detectUnmarkedRequired,
   namesRequirement,
   isVagueLinkText,
@@ -979,6 +980,50 @@ describe('unmarked required fields', () => {
     expect(namesRequirement('Phone')).toBe(false);
     const s = build([{ action: click() }, { action: click() }], [{}, { invalid: true }]);
     expect(detectSignals(s).map((x) => x.kind)).toContain('unmarked_required');
+  });
+});
+
+describe('lost input', () => {
+  const typeInto = (text = 'ann@example.com', mark = 2): Action => ({ action: 'type', mark, text, think_aloud: 'typing' });
+  const field = (value: string | undefined, extra: Record<string, boolean> = {}) => ({
+    mark: 2, tag: 'input', role: 'textbox', name: 'Email', state: { ...(value === undefined ? {} : { value }), ...extra }, box: { x: 0, y: 0, w: 1, h: 1 }, selector: '#email',
+  });
+  const build = (specs: StepSpec[], values: (string | undefined)[], extra: Record<string, boolean> = {}): Trajectory => {
+    const s = session(specs);
+    return { ...s, steps: s.steps.map((step, i) => ({ ...step, marks: [...step.marks, field(values[i], extra)] })) };
+  };
+
+  it('flags a field that is empty again after it was typed into, listing the typing step and the step that found it empty', () => {
+    const s = build([{ action: typeInto() }, { action: click() }, { action: click() }], ['', 'ann@example.com', '']);
+    const found = detectLostInput(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'lost_input', steps: [0, 2], weight: 3, target: { role: 'textbox', name: 'Email', selector: '#email' } });
+    expect(found[0]?.detail).toBe('textbox "Email" was emptied after it was typed into, so the entry was lost (#email)');
+  });
+
+  it('counts a field that is empty on the very next step, and one signal per field and page', () => {
+    const s = build([{ action: typeInto() }, { action: typeInto() }, { action: click() }], ['', '', '']);
+    const found = detectLostInput(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.steps).toEqual([0, 1, 2]);
+  });
+
+  it('ignores a field that kept its text, a cleared field, a retyped field and unrecorded values', () => {
+    expect(detectLostInput(build([{ action: typeInto() }, { action: click() }], ['', 'ann@example.com']))).toEqual([]);
+    expect(detectLostInput(build([{ action: typeInto('') }, { action: click() }], ['x', '']))).toEqual([]);
+    expect(detectLostInput(build([{ action: typeInto() }, { action: typeInto('b@example.com') }, { action: click() }], ['', 'ann@example.com', 'b@example.com']))).toEqual([]);
+    expect(detectLostInput(build([{ action: typeInto() }, { action: click() }], [undefined, undefined]))).toEqual([]);
+  });
+
+  it('ignores failed entries, locked fields and a change of page', () => {
+    expect(detectLostInput(build([{ action: typeInto(), ok: false }, { action: click() }], ['', '']))).toEqual([]);
+    expect(detectLostInput(build([{ action: typeInto() }, { action: click() }], ['', ''], { disabled: true }))).toEqual([]);
+    expect(detectLostInput(build([{ action: typeInto() }, { action: click(), url: 'http://x/b' }], ['', '']))).toEqual([]);
+  });
+
+  it('is part of the session signals', () => {
+    const s = build([{ action: typeInto() }, { action: click() }], ['', '']);
+    expect(detectSignals(s).map((x) => x.kind)).toContain('lost_input');
   });
 });
 

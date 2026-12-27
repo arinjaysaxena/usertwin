@@ -87,6 +87,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 | Silent validation | a button is clicked while required fields (empty, enabled text fields or unchecked checkboxes) are on the page and nothing visible happens, so the form refuses without saying what is missing (WCAG 3.3.1); reported instead of the dead click it explains, and a click that shows a validation message is not flagged |
 | Unexplained invalid field | a field is entered at least twice on one page and the next step still shows it marked invalid (`aria-invalid`) while the entry produced no validation message, so the person has to guess the expected format (WCAG 3.3.1, 3.3.3); one signal per field and page |
 | Unmarked required field | a click is followed, on the same page, by a field marked invalid that carried neither `required` / `aria-required` nor a name saying so ("required", "mandatory", an asterisk), so the person learns the rule by failing it (WCAG 3.3.2); one signal per field and page |
+| Lost input | text typed into a field is gone: a later step on the same page shows the field empty although the person never cleared it (an entry of empty text) or typed into it again, so they have to enter it again; fields whose value is not recorded (passwords), locked fields and failed entries are not judged; one signal per field and page |
 | Small target | a touch persona taps a control smaller than 24 by 24 CSS pixels (WCAG 2.5.8; links in text are exempt) |
 | Give-up | the session ends via `give_up` or by exhausting its budget |
 

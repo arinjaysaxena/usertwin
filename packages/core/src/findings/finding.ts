@@ -182,6 +182,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   silent_validation: 'the form refuses silently, without saying which required field is missing',
   unexplained_invalid: 'the field stays invalid after people correct it, and the page never says what is wrong',
   unmarked_required: 'the field is required, but nothing says so until the form is submitted',
+  lost_input: 'what people type into the field is lost, so they have to enter it again',
   small_target: 'the tap target is too small for touch',
   give_up: 'users gave up',
 };
