@@ -36,6 +36,7 @@ import {
   detectUnexplainedInvalid,
   detectLostInput,
   detectAlteredInput,
+  detectRevertedChoices,
   detectUnmarkedRequired,
   namesRequirement,
   isVagueLinkText,
@@ -1074,6 +1075,51 @@ describe('altered input', () => {
   it('is part of the session signals', () => {
     const s = build([{ action: typeInto('0123456789') }, { action: click() }], ['', '01234']);
     expect(detectSignals(s).map((x) => x.kind)).toContain('altered_input');
+  });
+});
+
+describe('reverted choices', () => {
+  const choose = (option: string, mark = 2): Action => ({ action: 'select', mark, option, think_aloud: 'choosing' });
+  const dropdown = (value: string | undefined, extra: Record<string, boolean> = {}) => ({
+    mark: 2, tag: 'select', role: 'combobox', name: 'Country', state: { ...(value === undefined ? {} : { value }), ...extra }, box: { x: 0, y: 0, w: 1, h: 1 }, selector: '#country',
+  });
+  const build = (specs: StepSpec[], values: (string | undefined)[], extra: Record<string, boolean> = {}): Trajectory => {
+    const s = session(specs);
+    return { ...s, steps: s.steps.map((step, i) => ({ ...step, marks: [...step.marks, dropdown(values[i], extra)] })) };
+  };
+
+  it('flags a dropdown that shows its old value after a choice, listing both steps and quoting both values', () => {
+    const s = build([{ action: choose('Canada') }, { action: click() }], ['United States', 'United States']);
+    const found = detectRevertedChoices(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'reverted_choice', steps: [0, 1], weight: 3, target: { role: 'combobox', name: 'Country', selector: '#country' } });
+    expect(found[0]?.detail).toBe('combobox "Country" went back to "United States" after "Canada" was chosen (#country)');
+  });
+
+  it('gives one signal per dropdown and page', () => {
+    const s = build([{ action: choose('Canada') }, { action: choose('France') }, { action: click() }], ['Spain', 'Spain', 'Spain']);
+    const found = detectRevertedChoices(s);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.steps).toEqual([0, 1, 2]);
+  });
+
+  it('ignores a choice that stuck, one that changes nothing, and values that are not recorded', () => {
+    expect(detectRevertedChoices(build([{ action: choose('Canada') }, { action: click() }], ['Spain', 'Canada']))).toEqual([]);
+    expect(detectRevertedChoices(build([{ action: choose('spain') }, { action: click() }], ['Spain', 'Spain']))).toEqual([]);
+    expect(detectRevertedChoices(build([{ action: choose('Canada') }, { action: click() }], [undefined, undefined]))).toEqual([]);
+    expect(detectRevertedChoices(build([{ action: choose('Canada') }, { action: click() }], ['', '']))).toEqual([]);
+  });
+
+  it('ignores failed choices, locked dropdowns, a change of page and a choice that is last', () => {
+    expect(detectRevertedChoices(build([{ action: choose('Canada'), ok: false }, { action: click() }], ['Spain', 'Spain']))).toEqual([]);
+    expect(detectRevertedChoices(build([{ action: choose('Canada') }, { action: click() }], ['Spain', 'Spain'], { disabled: true }))).toEqual([]);
+    expect(detectRevertedChoices(build([{ action: choose('Canada') }, { action: click(), url: 'http://x/b' }], ['Spain', 'Spain']))).toEqual([]);
+    expect(detectRevertedChoices(build([{ action: click() }, { action: choose('Canada') }], ['Spain', 'Spain']))).toEqual([]);
+  });
+
+  it('is part of the session signals', () => {
+    const s = build([{ action: choose('Canada') }, { action: click() }], ['Spain', 'Spain']);
+    expect(detectSignals(s).map((x) => x.kind)).toContain('reverted_choice');
   });
 });
 

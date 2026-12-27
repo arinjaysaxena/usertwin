@@ -31,6 +31,7 @@ export type SignalKind =
   | 'unmarked_required'
   | 'lost_input'
   | 'altered_input'
+  | 'reverted_choice'
   | 'give_up';
 
 /** Relative importance of each signal when findings are scored. */
@@ -65,6 +66,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   unmarked_required: 2,
   lost_input: 3,
   altered_input: 2,
+  reverted_choice: 3,
   give_up: 5,
 };
 
@@ -1062,6 +1064,41 @@ export function detectAlteredInput(session: Trajectory): FrictionSignal[] {
   });
 }
 
+/**
+ * A dropdown choice did not stick: the person chose an option, yet the next step on the same page shows the dropdown
+ * with the value it had before, so the page undid the choice (a script that resets it, a form that re-renders). Only a
+ * choice that really changes the dropdown can be judged: the option must differ from the value shown before (compared
+ * by letters and digits, so a case change is not a difference), and both steps must record a value. Failed choices,
+ * locked dropdowns and a change of page are not judged. One signal per dropdown and page, listing each choosing step
+ * and the step that showed the old value. An option given by its internal value instead of its label can look like a
+ * different choice from the label it already shows; that rare case is flagged too.
+ */
+export function detectRevertedChoices(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: Set<number>; target: SignalTarget; option: string; kept: string }>();
+  session.steps.forEach((chosen, at) => {
+    const action = chosen.action;
+    if (action.action !== 'select' || !chosen.outcome.ok) return;
+    const target = targetOf(chosen);
+    const next = session.steps[at + 1];
+    if (!target || !next || pathOf(next.url) !== pathOf(chosen.url)) return;
+    const before = chosen.marks.find((m) => m.mark === action.mark);
+    const after = next.marks.find((m) => m.selector === target.selector);
+    if (!before || !after || before.state.disabled === true || before.state.readonly === true) return;
+    const was = before.state.value;
+    const now = after.state.value;
+    if (was === undefined || now === undefined || was.trim() === '') return;
+    if (significant(now) !== significant(was) || significant(action.option) === significant(was)) return;
+    const key = `${pathOf(chosen.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: new Set<number>(), target, option: action.option, kept: now };
+    group.steps.add(chosen.index).add(next.index);
+    groups.set(key, group);
+  });
+  return [...groups.values()].map((g) => {
+    const steps = [...g.steps].sort((a, b) => a - b);
+    return signal('reverted_choice', steps, `${label(g.target)} went back to "${excerpt(g.kept)}" after "${excerpt(g.option)}" was chosen (${g.target.selector})`, g.target);
+  });
+}
+
 /** Roles whose size does not matter: a link in running text is exempt from the minimum target size. */
 const INLINE_ROLES = new Set(['link']);
 
@@ -1137,6 +1174,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectUnmarkedRequired(session),
     ...detectLostInput(session),
     ...detectAlteredInput(session),
+    ...detectRevertedChoices(session),
     ...detectNoFocusIndicator(session),
     ...detectLowContrast(session, o),
     ...detectSmallTargets(session, o),

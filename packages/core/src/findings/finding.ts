@@ -184,6 +184,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   unmarked_required: 'the field is required, but nothing says so until the form is submitted',
   lost_input: 'what people type into the field is lost, so they have to enter it again',
   altered_input: 'the field changes what people type, so it keeps something other than what they entered',
+  reverted_choice: 'the dropdown undoes what people choose, so they have to choose again',
   small_target: 'the tap target is too small for touch',
   give_up: 'users gave up',
 };
