@@ -23,6 +23,8 @@ import {
   detectAmbiguousButtons,
   detectVagueButtons,
   detectVagueFields,
+  detectVagueTitles,
+  isVagueTitle,
   isVagueFieldName,
   detectAmbiguousFields,
   detectLockedFields,
@@ -74,6 +76,7 @@ interface StepSpec {
   at?: number;
   hash?: string;
   url?: string;
+  title?: string;
   effect?: RecordedEffect;
   durationMs?: number;
   ok?: boolean;
@@ -83,7 +86,7 @@ function session(specs: StepSpec[], over: Partial<Trajectory> = {}): Trajectory 
   const steps: TrajectoryStep[] = specs.map((s, index) => ({
     index,
     url: s.url ?? 'http://x/a',
-    title: 't',
+    title: s.title ?? 't',
     screenshot: `s/step-${String(index)}.png`,
     viewport: { width: 100, height: 100 },
     scrollY: 0,
@@ -577,6 +580,42 @@ describe('vague fields', () => {
     const s = named(session([{ action: typed(0), url: 'http://x/a' }, { action: typed(0), url: 'http://x/b' }]), 'Input');
     expect(detectVagueFields(s)).toHaveLength(2);
     expect(detectSignals(named(session([{ action: typed(0) }]), 'Input')).map((x) => x.kind)).toEqual(['vague_field']);
+  });
+});
+
+describe('vague page titles', () => {
+  it('recognises blank, stock and address-only titles', () => {
+    for (const title of ['', '   ', 'Untitled', 'untitled document', 'React App', 'Index.html', 'localhost:3000/a', 'http://localhost:3000/a', 'localhost']) {
+      expect(isVagueTitle(title, 'http://localhost:3000/a'), title).toBe(true);
+    }
+    for (const title of ['Checkout', 'Shop - Cart (2 items)', 'Sign in to Acme']) {
+      expect(isVagueTitle(title, 'http://localhost:3000/a'), title).toBe(false);
+    }
+  });
+
+  it('flags a page once, listing every step on it', () => {
+    const found = detectVagueTitles(session([{ action: click(), title: 'Untitled' }, { action: scroll('down'), title: 'Untitled' }, { action: click(), title: 'Untitled' }]));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'vague_title', steps: [0, 1, 2], weight: 1 });
+    expect(found[0]?.target).toBeUndefined();
+    expect(found[0]?.detail).toBe('page /a is titled "Untitled", which does not say what it is');
+  });
+
+  it('says so when the title is empty and keeps pages apart', () => {
+    const found = detectVagueTitles(session([{ action: click(), title: '', url: 'http://x/a' }, { action: click(), title: 'Cart', url: 'http://x/b' }, { action: click(), title: 'Page', url: 'http://x/c' }]));
+    expect(found.map((f) => [f.steps, f.detail])).toEqual([
+      [[0], 'page /a has no title'],
+      [[2], 'page /c is titled "Page", which does not say what it is'],
+    ]);
+  });
+
+  it('judges a page by the first title seen and skips steps that failed to run', () => {
+    expect(detectVagueTitles(session([{ action: click(), title: 'Cart' }, { action: click(), title: '' }]))).toEqual([]);
+    expect(detectVagueTitles(session([{ action: click(), title: '', ok: false }]))).toEqual([]);
+  });
+
+  it('is part of the session signals', () => {
+    expect(detectSignals(session([{ action: click(), title: '' }])).map((x) => x.kind)).toEqual(['vague_title']);
   });
 });
 

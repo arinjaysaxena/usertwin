@@ -18,6 +18,7 @@ export type SignalKind =
   | 'ambiguous_button'
   | 'vague_button'
   | 'vague_field'
+  | 'vague_title'
   | 'ambiguous_field'
   | 'locked_field'
   | 'toggle_flip'
@@ -54,6 +55,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   ambiguous_button: 1,
   vague_button: 1,
   vague_field: 1,
+  vague_title: 1,
   ambiguous_field: 1,
   locked_field: 2,
   toggle_flip: 2,
@@ -918,6 +920,49 @@ export function detectVagueFields(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** Page titles that name nothing about the page, compared after normalising (see `isVagueTitle`). */
+const VAGUE_TITLES = new Set([
+  'untitled', 'untitled document', 'untitled page', 'document', 'new document', 'new page', 'new tab', 'page', 'a page', 'page title',
+  'title', 'your title here', 'my page', 'my website', 'my site', 'website', 'web page', 'webpage', 'site', 'home page', 'index', 'index html',
+  'default page', 'test', 'test page', 'localhost', 'app', 'react app', 'vite app', 'vite react ts', 'vite react', 'loading', 'redirecting',
+]);
+
+/** True when a page title is blank, a stock phrase such as "Untitled" or "React App", or just the page's own address. */
+export function isVagueTitle(title: string, url: string): boolean {
+  const text = normaliseLinkText(title);
+  if (text === '' || VAGUE_TITLES.has(text)) return true;
+  try {
+    const parsed = new URL(url);
+    const address = [parsed.href, `${parsed.host}${parsed.pathname}`, `${parsed.host}${parsed.pathname}${parsed.search}`, parsed.host, parsed.hostname];
+    return address.some((a) => normaliseLinkText(a) === text);
+  } catch {
+    return normaliseLinkText(url) === text;
+  }
+}
+
+/**
+ * A page the person acted on has a title that tells them nothing: it is empty, a stock phrase
+ * ("Untitled", "React App") or just the address. The title is what a screen reader announces when
+ * the page loads and what browser tabs, history and bookmarks list, so a blank or generic one
+ * leaves people unsure which page they are on (WCAG 2.4.2). One signal per page path, listing
+ * every step on it; the page is judged by the first title seen on it, and steps that failed to run
+ * are not counted. The weight is low because a title cannot say whether a generic name is right
+ * for the site.
+ */
+export function detectVagueTitles(session: Trajectory): FrictionSignal[] {
+  const pages = new Map<string, { steps: number[]; title: string; vague: boolean }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok) continue;
+    const key = pathOf(step.url);
+    const page = pages.get(key) ?? { steps: [], title: step.title, vague: isVagueTitle(step.title, step.url) };
+    page.steps.push(step.index);
+    pages.set(key, page);
+  }
+  return [...pages.entries()]
+    .filter(([, page]) => page.vague)
+    .map(([path, page]) => signal('vague_title', page.steps, page.title.trim() === '' ? `page ${path} has no title` : `page ${path} is titled "${page.title.trim()}", which does not say what it is`));
+}
+
 /**
  * A click landed on a control that was disabled, so the person tried something the page had
  * switched off, most often a submit button that gives no reason it is unavailable. It is reported
@@ -1198,6 +1243,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectAmbiguousButtons(session),
     ...detectVagueButtons(session),
     ...detectVagueFields(session),
+    ...detectVagueTitles(session),
     ...detectAmbiguousFields(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
