@@ -22,6 +22,8 @@ import {
   detectAmbiguousLinks,
   detectAmbiguousButtons,
   detectVagueButtons,
+  detectVagueFields,
+  isVagueFieldName,
   detectAmbiguousFields,
   detectLockedFields,
   detectNoRole,
@@ -533,6 +535,48 @@ describe('vague buttons', () => {
     const s = named(session([{ action: click(0), url: 'http://x/a' }, { action: click(0), url: 'http://x/b' }]), 'Button');
     expect(detectVagueButtons(s)).toHaveLength(2);
     expect(detectSignals(named(session([{ action: click(0) }]), 'Press here')).map((x) => x.kind)).toEqual(['vague_button']);
+  });
+});
+
+describe('vague fields', () => {
+  const typed = (mark: number): Action => ({ action: 'type', mark, text: 'abc', think_aloud: 'typing' });
+  const chosen = (mark: number): Action => ({ action: 'select', mark, option: 'one', think_aloud: 'choosing' });
+  const named = (s: Trajectory, name: string, role = 'textbox'): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({
+      ...step,
+      marks: step.marks.map((m) => (m.mark === 0 ? { ...m, role, name, selector: '#f' } : m)),
+    })),
+  });
+
+  it('recognises stock phrases and nothing else', () => {
+    expect(isVagueFieldName('Text field')).toBe(true);
+    expect(isVagueFieldName('Type here...')).toBe(true);
+    expect(isVagueFieldName('  INPUT ')).toBe(true);
+    expect(isVagueFieldName('Email address')).toBe(false);
+    expect(isVagueFieldName('Number of guests')).toBe(false);
+    expect(isVagueFieldName('')).toBe(false);
+  });
+
+  it('flags a typed or chosen field with a stock name, once per field and page', () => {
+    const found = detectVagueFields(named(session([{ action: typed(0) }, { action: chosen(0) }, { action: typed(0) }]), 'Type here'));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'vague_field', steps: [0, 1, 2], weight: 1, target: { role: 'textbox', name: 'Type here', selector: '#f' } });
+    expect(found[0]?.detail).toBe('textbox "Type here" does not say what to enter (#f)');
+  });
+
+  it('ignores meaningful and empty names, other roles, failed entries and clicks', () => {
+    expect(detectVagueFields(named(session([{ action: typed(0) }]), 'Email'))).toEqual([]);
+    expect(detectVagueFields(named(session([{ action: typed(0) }]), ''))).toEqual([]);
+    expect(detectVagueFields(named(session([{ action: typed(0) }]), 'Input', 'button'))).toEqual([]);
+    expect(detectVagueFields(named(session([{ action: typed(0), ok: false }]), 'Input'))).toEqual([]);
+    expect(detectVagueFields(named(session([{ action: click(0) }]), 'Input'))).toEqual([]);
+  });
+
+  it('keeps pages apart and is part of the session signals', () => {
+    const s = named(session([{ action: typed(0), url: 'http://x/a' }, { action: typed(0), url: 'http://x/b' }]), 'Input');
+    expect(detectVagueFields(s)).toHaveLength(2);
+    expect(detectSignals(named(session([{ action: typed(0) }]), 'Input')).map((x) => x.kind)).toEqual(['vague_field']);
   });
 });
 

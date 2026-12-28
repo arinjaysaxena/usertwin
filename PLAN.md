@@ -107,3 +107,4 @@ Rules for v1:
 - [x] Flag typed text that vanishes: a `lost_input` friction signal for a field that is empty again after the person typed into it
 - [x] Flag fields that rewrite what people type: an `altered_input` friction signal for a field that keeps different letters and digits than were entered, such as a length limit that cuts the entry off
 - [x] Flag dropdown choices that do not stick: a `reverted_choice` friction signal for a dropdown that shows its old value on the step after an option was chosen
+- [x] Flag fields that do not say what to enter: a `vague_field` friction signal for typing into or choosing from a field whose name is a stock phrase such as "Input" or "Type here" (WCAG 2.4.6, 3.3.2)

@@ -17,6 +17,7 @@ export type SignalKind =
   | 'ambiguous_link'
   | 'ambiguous_button'
   | 'vague_button'
+  | 'vague_field'
   | 'ambiguous_field'
   | 'locked_field'
   | 'toggle_flip'
@@ -52,6 +53,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   ambiguous_link: 1,
   ambiguous_button: 1,
   vague_button: 1,
+  vague_field: 1,
   ambiguous_field: 1,
   locked_field: 2,
   toggle_flip: 2,
@@ -881,6 +883,41 @@ export function detectVagueButtons(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** Field names that describe the control instead of what to enter, compared after normalising (see `isVagueFieldName`). */
+const VAGUE_FIELD_NAMES = new Set([
+  'field', 'input', 'text', 'text field', 'text box', 'textbox', 'text input', 'input field', 'input box', 'edit', 'edit field',
+  'enter text', 'enter text here', 'enter here', 'type here', 'type something', 'write here', 'untitled', 'dropdown', 'drop down',
+  'select', 'select box', 'combobox', 'combo box', 'list', 'listbox', 'number', 'value',
+]);
+
+/** True when a field's name is a stock phrase such as "text field" or "type here" that does not say what to enter. */
+export function isVagueFieldName(name: string): boolean {
+  return VAGUE_FIELD_NAMES.has(normaliseLinkText(name));
+}
+
+/**
+ * A person typed into or chose from a field whose name ("Input", "Type here") says nothing about what
+ * belongs in it, so a screen-reader user listing the form fields cannot tell it from any other and the
+ * label gives no hint what to enter (WCAG 2.4.6, 3.3.2). Fields with no name at all are `unlabeled`
+ * instead. One signal per field and page, listing every entry. Only fields count, steps that failed to run
+ * are not counted, and the weight is low because a few of these names can be right for the page.
+ */
+export function detectVagueFields(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || (step.action.action !== 'type' && step.action.action !== 'select')) continue;
+    const target = targetOf(step);
+    if (!target || !FIELD_ROLES.has(target.role) || !isVagueFieldName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('vague_field', g.steps, `${label(g.target)} does not say what to enter (${g.target.selector})`, g.target),
+  );
+}
+
 /**
  * A click landed on a control that was disabled, so the person tried something the page had
  * switched off, most often a submit button that gives no reason it is unavailable. It is reported
@@ -1160,6 +1197,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectAmbiguousLinks(session),
     ...detectAmbiguousButtons(session),
     ...detectVagueButtons(session),
+    ...detectVagueFields(session),
     ...detectAmbiguousFields(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),

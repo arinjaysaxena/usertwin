@@ -77,6 +77,7 @@ After each action, an injected MutationObserver, URL and navigation events, netw
 | No role | a click lands on a clickable element that has no role (a `div` or `span` with a handler or tabindex), so assistive technology does not announce it as a control (WCAG 4.1.2, 2.1.1) |
 | Ambiguous button | a button is clicked although other buttons on the page have the same name, so the name does not say which item it acts on (WCAG 2.4.6, 4.1.2) |
 | Vague button | a button is clicked although its name is a stock phrase ("Click here", "Button") that says nothing about what it does (WCAG 2.4.6) |
+| Vague field | a person types into or chooses from a field whose name is a stock phrase ("Input", "Type here") that does not say what belongs in it (WCAG 2.4.6, 3.3.2); unnamed fields are Unlabeled; one signal per field and page |
 | Ambiguous field | a field is typed into or chosen from although other fields on the page have the same name, so the name does not say which is which (WCAG 2.4.6, 3.3.2) |
 | Locked field | a field that is `disabled`, `aria-disabled` or `readonly` is typed into or chosen from, a value that looks editable but is not (counts attempts that failed to run too) |
 | Toggle flip | a checkbox or switch is clicked three or more times on one page, so the person cannot tell its state or what it does (failed clicks are not counted) |
