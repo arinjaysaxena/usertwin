@@ -19,6 +19,7 @@ export type SignalKind =
   | 'vague_button'
   | 'vague_field'
   | 'vague_title'
+  | 'shared_title'
   | 'ambiguous_field'
   | 'locked_field'
   | 'toggle_flip'
@@ -56,6 +57,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   vague_button: 1,
   vague_field: 1,
   vague_title: 1,
+  shared_title: 1,
   ambiguous_field: 1,
   locked_field: 2,
   toggle_flip: 2,
@@ -964,6 +966,37 @@ export function detectVagueTitles(session: Trajectory): FrictionSignal[] {
 }
 
 /**
+ * Two pages the person acted on carry the same title, so tabs, history and the announcement on
+ * load cannot tell them apart (WCAG 2.4.2). Every such page gets one signal listing its own steps
+ * and naming the other pages. Pages are told apart by path; the first title seen on a page is the
+ * one compared, case and spacing are ignored, steps that failed to run are not counted, and blank
+ * or stock titles are left to `vague_title`.
+ */
+export function detectSharedTitles(session: Trajectory): FrictionSignal[] {
+  const pages = new Map<string, { steps: number[]; title: string; url: string }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok) continue;
+    const key = pathOf(step.url);
+    const page = pages.get(key) ?? { steps: [], title: step.title.trim(), url: step.url };
+    page.steps.push(step.index);
+    pages.set(key, page);
+  }
+  const byTitle = new Map<string, string[]>();
+  for (const [path, page] of pages) {
+    if (isVagueTitle(page.title, page.url)) continue;
+    const key = normaliseLinkText(page.title);
+    byTitle.set(key, [...(byTitle.get(key) ?? []), path]);
+  }
+  const found: FrictionSignal[] = [];
+  for (const [path, page] of pages) {
+    const others = (byTitle.get(normaliseLinkText(page.title)) ?? []).filter((other) => other !== path);
+    if (others.length === 0 || isVagueTitle(page.title, page.url)) continue;
+    found.push(signal('shared_title', page.steps, `page ${path} has the same title "${page.title}" as ${others.join(', ')}`));
+  }
+  return found;
+}
+
+/**
  * A click landed on a control that was disabled, so the person tried something the page had
  * switched off, most often a submit button that gives no reason it is unavailable. It is reported
  * instead of `dead_click`, never as well. One signal per element and page, listing every click.
@@ -1244,6 +1277,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectVagueButtons(session),
     ...detectVagueFields(session),
     ...detectVagueTitles(session),
+    ...detectSharedTitles(session),
     ...detectAmbiguousFields(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),

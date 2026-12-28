@@ -172,6 +172,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   vague_button: 'the button name does not say what it does',
   vague_field: 'the field name does not say what to enter',
   vague_title: 'the page title does not say what the page is',
+  shared_title: 'the page title is the same as the title of other pages',
   ambiguous_field: 'the field name is shared with other fields',
   locked_field: 'the field is locked but people try to edit it',
   toggle_flip: 'people flip the switch back and forth and cannot tell what it does',

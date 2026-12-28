@@ -24,6 +24,7 @@ import {
   detectVagueButtons,
   detectVagueFields,
   detectVagueTitles,
+  detectSharedTitles,
   isVagueTitle,
   isVagueFieldName,
   detectAmbiguousFields,
@@ -616,6 +617,40 @@ describe('vague page titles', () => {
 
   it('is part of the session signals', () => {
     expect(detectSignals(session([{ action: click(), title: '' }])).map((x) => x.kind)).toEqual(['vague_title']);
+  });
+});
+
+describe('shared page titles', () => {
+  it('flags every page that shares a title and names the others', () => {
+    const found = detectSharedTitles(
+      session([
+        { action: click(), title: 'Acme Shop', url: 'http://x/a' },
+        { action: click(), title: 'acme  shop ', url: 'http://x/b' },
+        { action: click(), title: 'Cart', url: 'http://x/c' },
+        { action: scroll('down'), title: 'Acme Shop', url: 'http://x/b' },
+      ]),
+    );
+    expect(found.map((f) => [f.kind, f.steps, f.weight, f.detail])).toEqual([
+      ['shared_title', [0], 1, 'page /a has the same title "Acme Shop" as /b'],
+      ['shared_title', [1, 3], 1, 'page /b has the same title "acme  shop" as /a'],
+    ]);
+    expect(found[0]?.target).toBeUndefined();
+  });
+
+  it('leaves unique titles, one page and the same page revisited alone', () => {
+    expect(detectSharedTitles(session([{ action: click(), title: 'Cart', url: 'http://x/a' }, { action: click(), title: 'Pay', url: 'http://x/b' }]))).toEqual([]);
+    expect(detectSharedTitles(session([{ action: click(), title: 'Cart', url: 'http://x/a?x=1' }, { action: click(), title: 'Cart', url: 'http://x/a?x=2' }]))).toEqual([]);
+  });
+
+  it('leaves blank and stock titles to vague_title and skips failed steps', () => {
+    expect(detectSharedTitles(session([{ action: click(), title: '', url: 'http://x/a' }, { action: click(), title: '', url: 'http://x/b' }]))).toEqual([]);
+    expect(detectSharedTitles(session([{ action: click(), title: 'Untitled', url: 'http://x/a' }, { action: click(), title: 'Untitled', url: 'http://x/b' }]))).toEqual([]);
+    expect(detectSharedTitles(session([{ action: click(), title: 'Shop', url: 'http://x/a' }, { action: click(), title: 'Shop', url: 'http://x/b', ok: false }]))).toEqual([]);
+  });
+
+  it('is part of the session signals', () => {
+    const kinds = detectSignals(session([{ action: click(), title: 'Shop', url: 'http://x/a' }, { action: click(), title: 'Shop', url: 'http://x/b' }])).map((x) => x.kind);
+    expect(kinds).toContain('shared_title');
   });
 });
 
@@ -1272,7 +1307,7 @@ describe('small targets', () => {
   });
 
   it('keeps the same element on two pages apart and honours the size option', () => {
-    const s = touch({ w: 30, h: 30 }, [{ action: click(0), url: 'http://x/a' }, { action: click(0), url: 'http://x/b' }]);
+    const s = touch({ w: 30, h: 30 }, [{ action: click(0), url: 'http://x/a', title: 'A' }, { action: click(0), url: 'http://x/b', title: 'B' }]);
     expect(detectSmallTargets(s)).toEqual([]);
     expect(detectSmallTargets(s, { ...DEFAULTS, minTargetSize: 44 }).map((x) => x.steps)).toEqual([[0], [1]]);
     expect(detectSignals(s, { minTargetSize: 44 }).map((x) => x.kind)).toEqual(['small_target', 'small_target']);
