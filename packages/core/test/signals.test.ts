@@ -27,6 +27,7 @@ import {
   detectSharedTitles,
   isVagueTitle,
   isVagueFieldName,
+  detectAmbiguousChoices,
   detectAmbiguousFields,
   detectLockedFields,
   detectNoRole,
@@ -696,6 +697,49 @@ describe('ambiguous fields', () => {
     expect(run([field(0, 'Go', '#a'), field(1, 'Go', '#b', 'button')])).toEqual([]);
     expect(run(fields, false)).toEqual([]);
     expect(run(fields, true, click(0))).toEqual([]);
+  });
+});
+
+describe('ambiguous choices', () => {
+  const choice = (mark: number, name: string, selector: string, role = 'checkbox') => ({
+    mark,
+    tag: 'input',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector,
+  });
+  const withChoices = (s: Trajectory, marks: ReturnType<typeof choice>[]): Trajectory => ({
+    ...s,
+    steps: s.steps.map((step) => ({ ...step, marks })),
+  });
+  const choices = [choice(0, 'Yes', '#a'), choice(1, 'yes ', '#b', 'radio'), choice(2, 'No', '#c')];
+
+  it('flags a choice whose name other choices share, once per element and page', () => {
+    const s = withChoices(session([{ action: click(0) }, { action: click(0) }, { action: click(1) }, { action: click(0), url: 'http://x/b' }]), choices);
+    const found = detectAmbiguousChoices(s);
+    expect(found).toHaveLength(3);
+    expect(found[0]).toMatchObject({ kind: 'ambiguous_choice', steps: [0, 1], weight: 1, target: { role: 'checkbox', name: 'Yes', selector: '#a' } });
+    expect(found[0]?.detail).toBe('checkbox "Yes" has the same name as 1 other choice (#a)');
+    expect(found[1]?.steps).toEqual([2]);
+    expect(found[2]?.steps).toEqual([3]);
+  });
+
+  it('counts switches and is part of the session signals', () => {
+    const marks = [...choices, choice(3, 'Yes', '#d', 'switch')];
+    expect(detectAmbiguousChoices(withChoices(session([{ action: click(0) }]), marks))[0]?.detail).toContain('2 other choices');
+    expect(detectSignals(withChoices(session([{ action: click(0) }]), choices)).map((x) => x.kind)).toContain('ambiguous_choice');
+  });
+
+  it('ignores unique names, unnamed choices, other roles, failed steps and typing', () => {
+    const run = (marks: ReturnType<typeof choice>[], ok = true, action: Action = click(0)) => detectAmbiguousChoices(withChoices(session([{ action, ok }]), marks));
+    expect(run([choice(0, 'Yes', '#a'), choice(1, 'No', '#b')])).toEqual([]);
+    expect(run([choice(0, '', '#a'), choice(1, '', '#b')])).toEqual([]);
+    expect(run([choice(0, 'Go', '#a', 'button'), choice(1, 'Go', '#b', 'button')])).toEqual([]);
+    expect(run([choice(0, 'Go', '#a'), choice(1, 'Go', '#b', 'button')])).toEqual([]);
+    expect(run(choices, false)).toEqual([]);
+    expect(run(choices, true, { action: 'type', mark: 0, text: 'x', think_aloud: 't' })).toEqual([]);
   });
 });
 

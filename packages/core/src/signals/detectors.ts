@@ -21,6 +21,7 @@ export type SignalKind =
   | 'vague_title'
   | 'shared_title'
   | 'ambiguous_field'
+  | 'ambiguous_choice'
   | 'locked_field'
   | 'toggle_flip'
   | 'stuck_toggle'
@@ -59,6 +60,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   vague_title: 1,
   shared_title: 1,
   ambiguous_field: 1,
+  ambiguous_choice: 1,
   locked_field: 2,
   toggle_flip: 2,
   stuck_toggle: 2,
@@ -605,6 +607,47 @@ export function detectAmbiguousFields(session: Trajectory): FrictionSignal[] {
       'ambiguous_field',
       g.steps,
       `${label(g.target)} has the same name as ${String(g.others)} other ${g.others === 1 ? 'field' : 'fields'} (${g.target.selector})`,
+      g.target,
+    ),
+  );
+}
+
+/** Roles of controls a person ticks or picks by clicking; their names are compared by `detectAmbiguousChoices`. */
+const CHOICE_ROLES = new Set(['checkbox', 'radio', 'switch']);
+
+/**
+ * A checkbox, radio button or switch was clicked although other such controls on the same page
+ * carry exactly the same name (a list of rows that each offer "Yes", two options that both say
+ * "Subscribe"), so a screen-reader user listing the controls cannot tell which choice is which
+ * (WCAG 2.4.6, 3.3.2). Controls with no name are left to `unlabeled`. One signal per element and
+ * page, listing every click on it. Only the control's own name is compared, so a visible group
+ * heading next to it is not seen, hence the low weight. Steps that failed to run are not counted.
+ */
+export function detectAmbiguousChoices(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget; others: number }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const action = step.action;
+    const mark = step.marks.find((m) => m.mark === action.mark);
+    if (!mark || !CHOICE_ROLES.has(mark.role)) continue;
+    const text = normaliseLinkText(mark.name);
+    if (text === '') continue;
+    const others = step.marks.filter((o) => o.mark !== mark.mark && CHOICE_ROLES.has(o.role) && normaliseLinkText(o.name) === text).length;
+    if (others === 0) continue;
+    const key = `${pathOf(step.url)}\u0000${mark.selector}`;
+    const group = groups.get(key) ?? {
+      steps: [],
+      target: { role: mark.role, name: mark.name, selector: mark.selector },
+      others,
+    };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal(
+      'ambiguous_choice',
+      g.steps,
+      `${label(g.target)} has the same name as ${String(g.others)} other ${g.others === 1 ? 'choice' : 'choices'} (${g.target.selector})`,
       g.target,
     ),
   );
@@ -1279,6 +1322,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectVagueTitles(session),
     ...detectSharedTitles(session),
     ...detectAmbiguousFields(session),
+    ...detectAmbiguousChoices(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
     ...detectStuckToggles(session),
