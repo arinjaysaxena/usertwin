@@ -28,6 +28,8 @@ import {
   isVagueTitle,
   isVagueFieldName,
   detectAmbiguousChoices,
+  detectVagueChoices,
+  isVagueChoiceName,
   detectAmbiguousFields,
   detectLockedFields,
   detectNoRole,
@@ -1379,5 +1381,46 @@ describe('detectSignals', () => {
     const s = session([{ action: click(), at: 0 }, { action: click(), at: 100 }]);
     expect(detectSignals(s)).toEqual([]);
     expect(detectSignals(s, { rageClicks: 2 }).map((x) => x.kind)).toEqual(['rage_click']);
+  });
+});
+
+describe('vague choices', () => {
+  const choice = (name: string, role = 'checkbox') => ({
+    mark: 0,
+    tag: 'input',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '#c',
+  });
+  const run = (name: string, role = 'checkbox', ok = true, action: Action = click(0), url = 'http://x/a') => {
+    const s = session([{ action, ok, url }]);
+    return detectVagueChoices({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [choice(name, role)] })) });
+  };
+
+  it('recognises stock phrases and numbered options only', () => {
+    for (const name of ['Checkbox', ' RADIO button ', 'Option 2', 'toggle', 'Item 12', 'Select']) expect(isVagueChoiceName(name)).toBe(true);
+    for (const name of ['Subscribe to the newsletter', 'Option 123', 'Optional extras', 'Yes', '']) expect(isVagueChoiceName(name)).toBe(false);
+  });
+
+  it('flags a clicked choice with a stock name, once per element and page', () => {
+    const s = session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]);
+    const found = detectVagueChoices({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [choice('Option 1', 'radio')] })) });
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'vague_choice', steps: [0, 1], weight: 1, target: { role: 'radio', name: 'Option 1', selector: '#c' } });
+    expect(found[0]?.detail).toBe('radio "Option 1" does not say what it selects (#c)');
+    expect(found[1]?.steps).toEqual([2]);
+  });
+
+  it('ignores meaningful and empty names, other roles, failed steps and typing, and joins the session signals', () => {
+    expect(run('Subscribe')).toEqual([]);
+    expect(run('')).toEqual([]);
+    expect(run('Checkbox', 'button')).toEqual([]);
+    expect(run('Checkbox', 'checkbox', false)).toEqual([]);
+    expect(run('Checkbox', 'checkbox', true, { action: 'type', mark: 0, text: 'x', think_aloud: 't' })).toEqual([]);
+    const s = session([{ action: click(0) }]);
+    const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [choice('Switch')] })) });
+    expect(all.map((x) => x.kind)).toEqual(['vague_choice']);
   });
 });

@@ -111,3 +111,4 @@ Rules for v1:
 - [x] Flag pages whose title says nothing: a `vague_title` friction signal for a page the person acted on whose title is empty, a stock phrase such as "Untitled" or just its address (WCAG 2.4.2)
 - [x] Flag pages that share a title: a `shared_title` friction signal for two pages the person acted on whose titles are the same, so tabs and history cannot tell them apart (WCAG 2.4.2)
 - [x] Flag choices that share their name: an `ambiguous_choice` friction signal for a clicked checkbox, radio button or switch whose name another such control on the page shares (WCAG 2.4.6, 3.3.2)
+- [x] Flag choices that do not say what they select: a `vague_choice` friction signal for a clicked checkbox, radio button or switch whose name is a stock phrase such as "Checkbox" or "Option 2" (WCAG 2.4.6, 3.3.2)

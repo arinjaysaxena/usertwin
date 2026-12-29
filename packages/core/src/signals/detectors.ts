@@ -22,6 +22,7 @@ export type SignalKind =
   | 'shared_title'
   | 'ambiguous_field'
   | 'ambiguous_choice'
+  | 'vague_choice'
   | 'locked_field'
   | 'toggle_flip'
   | 'stuck_toggle'
@@ -61,6 +62,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   shared_title: 1,
   ambiguous_field: 1,
   ambiguous_choice: 1,
+  vague_choice: 1,
   locked_field: 2,
   toggle_flip: 2,
   stuck_toggle: 2,
@@ -650,6 +652,42 @@ export function detectAmbiguousChoices(session: Trajectory): FrictionSignal[] {
       `${label(g.target)} has the same name as ${String(g.others)} other ${g.others === 1 ? 'choice' : 'choices'} (${g.target.selector})`,
       g.target,
     ),
+  );
+}
+
+/** Choice names that describe the control instead of the choice, compared after normalising (see `isVagueChoiceName`). */
+const VAGUE_CHOICE_NAMES = new Set([
+  'checkbox', 'check box', 'check', 'tick box', 'radio', 'radio button', 'radio box', 'radio input', 'switch', 'toggle', 'toggle switch',
+  'option', 'choice', 'item', 'select', 'selection', 'untitled', 'label', 'checkbox label', 'radio label',
+]);
+
+/** True when a choice's name is a stock phrase such as "Checkbox" or "Option 2" that says nothing about what it selects. */
+export function isVagueChoiceName(name: string): boolean {
+  const text = normaliseLinkText(name);
+  return VAGUE_CHOICE_NAMES.has(text) || /^(option|choice|item|checkbox|radio|switch|toggle) \d{1,2}$/.test(text);
+}
+
+/**
+ * A checkbox, radio button or switch was clicked although its name ("Checkbox", "Option 2") says
+ * nothing about what it selects, so a screen-reader user listing the controls hears the kind of
+ * control and no choice (WCAG 2.4.6, 3.3.2). Controls with no name are left to `unlabeled` and
+ * names that other choices share to `ambiguous_choice`. One signal per element and page, listing
+ * every click on it. Only the control's own name is read, so the weight is low. Steps that failed
+ * to run are not counted.
+ */
+export function detectVagueChoices(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (!target || !CHOICE_ROLES.has(target.role) || !isVagueChoiceName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('vague_choice', g.steps, `${label(g.target)} does not say what it selects (${g.target.selector})`, g.target),
   );
 }
 
@@ -1323,6 +1361,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectSharedTitles(session),
     ...detectAmbiguousFields(session),
     ...detectAmbiguousChoices(session),
+    ...detectVagueChoices(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
     ...detectStuckToggles(session),

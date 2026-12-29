@@ -175,6 +175,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   shared_title: 'the page title is the same as the title of other pages',
   ambiguous_field: 'the field name is shared with other fields',
   ambiguous_choice: 'the checkbox, radio button or switch name is shared with other choices',
+  vague_choice: 'the checkbox, radio button or switch name does not say what it selects',
   locked_field: 'the field is locked but people try to edit it',
   toggle_flip: 'people flip the switch back and forth and cannot tell what it does',
   stuck_toggle: 'the control looks like a toggle but does not change when clicked',
