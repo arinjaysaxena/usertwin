@@ -31,8 +31,10 @@ import {
   detectVagueChoices,
   detectFilenameNames,
   detectUrlNames,
+  detectSymbolNames,
   isFileNameName,
   isUrlName,
+  isSymbolName,
   isVagueChoiceName,
   detectAmbiguousFields,
   detectLockedFields,
@@ -1506,5 +1508,47 @@ describe('url names', () => {
     const s = session([{ action: click(0) }]);
     const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('www.x.dev', 'link')] })) });
     expect(all.map((x) => x.kind)).toEqual(['url_name']);
+  });
+});
+
+describe('symbol names', () => {
+  const control = (name: string, role: string) => ({
+    mark: 0,
+    tag: 'button',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '#x',
+  });
+  const run = (name: string, role = 'button', ok = true, action: Action = click(0)) => {
+    const s = session([{ action, ok }]);
+    return detectSymbolNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(name, role)] })) });
+  };
+
+  it('recognises names made only of symbols', () => {
+    for (const name of ['×', ' >> ', '☰', '🔍', '...', '+']) expect(isSymbolName(name)).toBe(true);
+    for (const name of ['', '   ', 'Close', 'x', '2', 'Ä', '× Close', '日本']) expect(isSymbolName(name)).toBe(false);
+  });
+
+  it('flags a clicked button or link named with symbols, once per element and page', () => {
+    const s = session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]);
+    const found = detectSymbolNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('×', 'button')] })) });
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'symbol_name', steps: [0, 1], weight: 1, target: { role: 'button', name: '×', selector: '#x' } });
+    expect(found[0]?.detail).toBe('button "×" is named with symbols only, not what it does (#x)');
+    expect(found[1]?.steps).toEqual([2]);
+    expect(run('>>', 'link')).toHaveLength(1);
+  });
+
+  it('ignores real and empty names, other roles, failed steps and typing, and joins the session signals', () => {
+    expect(run('Close')).toEqual([]);
+    expect(run('')).toEqual([]);
+    expect(run('×', 'textbox')).toEqual([]);
+    expect(run('×', 'button', false)).toEqual([]);
+    expect(run('×', 'button', true, { action: 'type', mark: 0, text: 'x', think_aloud: 't' })).toEqual([]);
+    const s = session([{ action: click(0) }]);
+    const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('☰', 'button')] })) });
+    expect(all.map((x) => x.kind)).toEqual(['symbol_name']);
   });
 });

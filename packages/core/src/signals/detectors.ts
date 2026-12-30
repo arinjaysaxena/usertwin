@@ -25,6 +25,7 @@ export type SignalKind =
   | 'vague_choice'
   | 'filename_name'
   | 'url_name'
+  | 'symbol_name'
   | 'locked_field'
   | 'toggle_flip'
   | 'stuck_toggle'
@@ -67,6 +68,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   vague_choice: 1,
   filename_name: 1,
   url_name: 1,
+  symbol_name: 1,
   locked_field: 2,
   toggle_flip: 2,
   stuck_toggle: 2,
@@ -755,6 +757,35 @@ export function detectUrlNames(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** True when a name has text but no letter or digit in it, such as "×", ">>", "☰" or "🔍". */
+export function isSymbolName(name: string): boolean {
+  const text = name.trim();
+  return text !== '' && !/[\p{L}\p{N}]/u.test(text);
+}
+
+/**
+ * A link or button was clicked although its name is only symbols or punctuation ("×", ">>", "☰", "🔍"),
+ * which screen readers skip, read as "multiplication sign" or announce differently from one another,
+ * so the name does not say what the control does (WCAG 2.4.4, 4.1.2). Controls with no name are left
+ * to `unlabeled`. One signal per element and page, listing every click on it. Steps that failed to
+ * run are not counted.
+ */
+export function detectSymbolNames(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (!target || (target.role !== 'link' && target.role !== 'button') || !isSymbolName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('symbol_name', g.steps, `${label(g.target)} is named with symbols only, not what it does (${g.target.selector})`, g.target),
+  );
+}
+
 /**
  * A person tried to type into or choose from a field the page had locked (`disabled`, `aria-disabled`
  * or `readonly`), usually a value that looks editable but is not, or one that unlocks only after a
@@ -1428,6 +1459,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectVagueChoices(session),
     ...detectFilenameNames(session),
     ...detectUrlNames(session),
+    ...detectSymbolNames(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
     ...detectStuckToggles(session),
