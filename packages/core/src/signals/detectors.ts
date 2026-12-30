@@ -24,6 +24,7 @@ export type SignalKind =
   | 'ambiguous_choice'
   | 'vague_choice'
   | 'filename_name'
+  | 'url_name'
   | 'locked_field'
   | 'toggle_flip'
   | 'stuck_toggle'
@@ -65,6 +66,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   ambiguous_choice: 1,
   vague_choice: 1,
   filename_name: 1,
+  url_name: 1,
   locked_field: 2,
   toggle_flip: 2,
   stuck_toggle: 2,
@@ -720,6 +722,36 @@ export function detectFilenameNames(session: Trajectory): FrictionSignal[] {
   }
   return [...groups.values()].map((g) =>
     signal('filename_name', g.steps, `${label(g.target)} is named after an image file, not what it does (${g.target.selector})`, g.target),
+  );
+}
+
+/** A web address standing alone: a scheme or `www.` prefix and no spaces. */
+const URL_NAME = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+$/i;
+
+/** True when a link name is a bare web address such as "https://example.com/pricing" or "www.example.com". */
+export function isUrlName(name: string): boolean {
+  return URL_NAME.test(name.trim());
+}
+
+/**
+ * A link was followed although its text is a bare web address ("https://example.com/pricing/plans"),
+ * which a screen reader reads out character by character and which says nothing about the page it
+ * leads to (WCAG 2.4.4). Links with no name are left to `unlabeled`. One signal per element and page,
+ * listing every click on it. Steps that failed to run are not counted.
+ */
+export function detectUrlNames(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (target?.role !== 'link' || !isUrlName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('url_name', g.steps, `${label(g.target)} is named with a web address, not where it leads (${g.target.selector})`, g.target),
   );
 }
 
@@ -1395,6 +1427,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectAmbiguousChoices(session),
     ...detectVagueChoices(session),
     ...detectFilenameNames(session),
+    ...detectUrlNames(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
     ...detectStuckToggles(session),

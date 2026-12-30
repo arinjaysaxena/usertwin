@@ -177,6 +177,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   ambiguous_choice: 'the checkbox, radio button or switch name is shared with other choices',
   vague_choice: 'the checkbox, radio button or switch name does not say what it selects',
   filename_name: 'the link or button is named after an image file, not what it does',
+  url_name: 'the link is named with a web address, which a screen reader reads out character by character',
   locked_field: 'the field is locked but people try to edit it',
   toggle_flip: 'people flip the switch back and forth and cannot tell what it does',
   stuck_toggle: 'the control looks like a toggle but does not change when clicked',

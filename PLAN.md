@@ -113,3 +113,4 @@ Rules for v1:
 - [x] Flag choices that share their name: an `ambiguous_choice` friction signal for a clicked checkbox, radio button or switch whose name another such control on the page shares (WCAG 2.4.6, 3.3.2)
 - [x] Flag choices that do not say what they select: a `vague_choice` friction signal for a clicked checkbox, radio button or switch whose name is a stock phrase such as "Checkbox" or "Option 2" (WCAG 2.4.6, 3.3.2)
 - [x] Flag links and buttons named after an image file: a `filename_name` friction signal for a click on a control whose name is a file name such as "icon-arrow.svg" (WCAG 1.1.1, 2.4.4, 4.1.2)
+- [x] Flag links named with a web address: a `url_name` friction signal for a followed link whose text is a bare URL such as "https://example.com/pricing" (WCAG 2.4.4)

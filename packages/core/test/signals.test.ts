@@ -30,7 +30,9 @@ import {
   detectAmbiguousChoices,
   detectVagueChoices,
   detectFilenameNames,
+  detectUrlNames,
   isFileNameName,
+  isUrlName,
   isVagueChoiceName,
   detectAmbiguousFields,
   detectLockedFields,
@@ -1464,5 +1466,45 @@ describe('file-name names', () => {
     const s = session([{ action: click(0) }]);
     const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('logo.svg', 'link')] })) });
     expect(all.map((x) => x.kind)).toEqual(['filename_name']);
+  });
+});
+
+describe('url names', () => {
+  const control = (name: string, role: string) => ({
+    mark: 0,
+    tag: 'a',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '#u',
+  });
+  const run = (name: string, role = 'link', ok = true, action: Action = click(0)) => {
+    const s = session([{ action, ok }]);
+    return detectUrlNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(name, role)] })) });
+  };
+
+  it('recognises bare web addresses only', () => {
+    for (const name of ['https://example.com/pricing', ' HTTP://a.io ', 'www.example.com', 'ftp://host/f']) expect(isUrlName(name)).toBe(true);
+    for (const name of ['Visit https://example.com', 'example.com', 'Pricing', 'www', 'https://', '']) expect(isUrlName(name)).toBe(false);
+  });
+
+  it('flags a followed link named with an address, once per element and page', () => {
+    const s = session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]);
+    const found = detectUrlNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('https://x.dev/plans', 'link')] })) });
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'url_name', steps: [0, 1], weight: 1, target: { role: 'link', name: 'https://x.dev/plans', selector: '#u' } });
+    expect(found[0]?.detail).toBe('link "https://x.dev/plans" is named with a web address, not where it leads (#u)');
+    expect(found[1]?.steps).toEqual([2]);
+  });
+
+  it('ignores real names, buttons, failed steps and typing, and joins the session signals', () => {
+    expect(run('Pricing')).toEqual([]);
+    expect(run('https://x.dev', 'button')).toEqual([]);
+    expect(run('https://x.dev', 'link', false)).toEqual([]);
+    expect(run('https://x.dev', 'link', true, { action: 'type', mark: 0, text: 'x', think_aloud: 't' })).toEqual([]);
+    const s = session([{ action: click(0) }]);
+    const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('www.x.dev', 'link')] })) });
+    expect(all.map((x) => x.kind)).toEqual(['url_name']);
   });
 });
