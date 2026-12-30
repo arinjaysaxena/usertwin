@@ -29,6 +29,8 @@ import {
   isVagueFieldName,
   detectAmbiguousChoices,
   detectVagueChoices,
+  detectFilenameNames,
+  isFileNameName,
   isVagueChoiceName,
   detectAmbiguousFields,
   detectLockedFields,
@@ -1422,5 +1424,45 @@ describe('vague choices', () => {
     const s = session([{ action: click(0) }]);
     const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [choice('Switch')] })) });
     expect(all.map((x) => x.kind)).toEqual(['vague_choice']);
+  });
+});
+
+describe('file-name names', () => {
+  const control = (name: string, role: string) => ({
+    mark: 0,
+    tag: 'a',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '#i',
+  });
+  const run = (name: string, role = 'link', ok = true, action: Action = click(0)) => {
+    const s = session([{ action, ok }]);
+    return detectFilenameNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(name, role)] })) });
+  };
+
+  it('recognises image file names only', () => {
+    for (const name of ['icon-arrow.svg', ' IMG_0231.PNG ', 'logo.webp', 'a.b.jpeg']) expect(isFileNameName(name)).toBe(true);
+    for (const name of ['Download report.pdf', 'my photo.png', 'Home', 'png', '.png', 'a/b.png', '']) expect(isFileNameName(name)).toBe(false);
+  });
+
+  it('flags a clicked link or button named after an image, once per element and page', () => {
+    const s = session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]);
+    const found = detectFilenameNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('btn_go.gif', 'button')] })) });
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'filename_name', steps: [0, 1], weight: 1, target: { role: 'button', name: 'btn_go.gif', selector: '#i' } });
+    expect(found[0]?.detail).toBe('button "btn_go.gif" is named after an image file, not what it does (#i)');
+    expect(found[1]?.steps).toEqual([2]);
+  });
+
+  it('ignores real names, other roles, failed steps and typing, and joins the session signals', () => {
+    expect(run('Home')).toEqual([]);
+    expect(run('logo.svg', 'checkbox')).toEqual([]);
+    expect(run('logo.svg', 'link', false)).toEqual([]);
+    expect(run('logo.svg', 'link', true, { action: 'type', mark: 0, text: 'x', think_aloud: 't' })).toEqual([]);
+    const s = session([{ action: click(0) }]);
+    const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('logo.svg', 'link')] })) });
+    expect(all.map((x) => x.kind)).toEqual(['filename_name']);
   });
 });

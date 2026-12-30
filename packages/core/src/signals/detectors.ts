@@ -23,6 +23,7 @@ export type SignalKind =
   | 'ambiguous_field'
   | 'ambiguous_choice'
   | 'vague_choice'
+  | 'filename_name'
   | 'locked_field'
   | 'toggle_flip'
   | 'stuck_toggle'
@@ -63,6 +64,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   ambiguous_field: 1,
   ambiguous_choice: 1,
   vague_choice: 1,
+  filename_name: 1,
   locked_field: 2,
   toggle_flip: 2,
   stuck_toggle: 2,
@@ -688,6 +690,36 @@ export function detectVagueChoices(session: Trajectory): FrictionSignal[] {
   }
   return [...groups.values()].map((g) =>
     signal('vague_choice', g.steps, `${label(g.target)} does not say what it selects (${g.target.selector})`, g.target),
+  );
+}
+
+/** An image file name with no spaces, which is what a browser falls back to when an image has no alt text. */
+const IMAGE_FILE_NAME = /^[^\s/\\]+\.(?:png|jpe?g|gif|svg|webp|avif|ico|bmp)$/i;
+
+/** True when a name is an image file name such as "icon-arrow.svg" or "IMG_0231.PNG". */
+export function isFileNameName(name: string): boolean {
+  return IMAGE_FILE_NAME.test(name.trim());
+}
+
+/**
+ * A link or button was clicked although its name is an image file name ("icon-arrow.svg"), the
+ * fallback for an image with no alt text, so a screen-reader user hears a file name and not the
+ * action or destination (WCAG 1.1.1, 2.4.4, 4.1.2). Controls with no name are left to `unlabeled`.
+ * One signal per element and page, listing every click on it. Steps that failed to run are not counted.
+ */
+export function detectFilenameNames(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (!target || (target.role !== 'link' && target.role !== 'button') || !isFileNameName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('filename_name', g.steps, `${label(g.target)} is named after an image file, not what it does (${g.target.selector})`, g.target),
   );
 }
 
@@ -1362,6 +1394,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectAmbiguousFields(session),
     ...detectAmbiguousChoices(session),
     ...detectVagueChoices(session),
+    ...detectFilenameNames(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
     ...detectStuckToggles(session),
