@@ -26,6 +26,7 @@ export type SignalKind =
   | 'filename_name'
   | 'url_name'
   | 'symbol_name'
+  | 'long_name'
   | 'locked_field'
   | 'toggle_flip'
   | 'stuck_toggle'
@@ -69,6 +70,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   filename_name: 1,
   url_name: 1,
   symbol_name: 1,
+  long_name: 1,
   locked_field: 2,
   toggle_flip: 2,
   stuck_toggle: 2,
@@ -786,6 +788,37 @@ export function detectSymbolNames(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** Longest name, in characters, a link or button can have before it stops being a name. */
+export const LONG_NAME_LENGTH = 120;
+
+/** True when a name, with its whitespace collapsed, is longer than {@link LONG_NAME_LENGTH} characters. */
+export function isLongName(name: string): boolean {
+  return (name.replace(/\s+/g, ' ').trim().match(/./gsu) ?? []).length > LONG_NAME_LENGTH;
+}
+
+/**
+ * A link or button was clicked although its name runs past 120 characters, usually a whole card,
+ * teaser or paragraph wrapped in one link. A screen reader reads all of it each time the control is
+ * reached and a voice-control user cannot say it, so the name is not a concise label of what the
+ * control does (WCAG 2.4.4, 2.4.6). One signal per element and page, listing every click on it.
+ * Steps that failed to run are not counted.
+ */
+export function detectLongNames(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (!target || (target.role !== 'link' && target.role !== 'button') || !isLongName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('long_name', g.steps, `${label(g.target)} has a name over ${String(LONG_NAME_LENGTH)} characters long, not a short label (${g.target.selector})`, g.target),
+  );
+}
+
 /**
  * A person tried to type into or choose from a field the page had locked (`disabled`, `aria-disabled`
  * or `readonly`), usually a value that looks editable but is not, or one that unlocks only after a
@@ -1460,6 +1493,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectFilenameNames(session),
     ...detectUrlNames(session),
     ...detectSymbolNames(session),
+    ...detectLongNames(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
     ...detectStuckToggles(session),

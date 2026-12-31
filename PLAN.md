@@ -115,3 +115,4 @@ Rules for v1:
 - [x] Flag links and buttons named after an image file: a `filename_name` friction signal for a click on a control whose name is a file name such as "icon-arrow.svg" (WCAG 1.1.1, 2.4.4, 4.1.2)
 - [x] Flag links named with a web address: a `url_name` friction signal for a followed link whose text is a bare URL such as "https://example.com/pricing" (WCAG 2.4.4)
 - [x] Flag controls named with symbols only: a `symbol_name` friction signal for a click on a link or button whose name has no letter or digit, such as "×" or ">>" (WCAG 2.4.4, 4.1.2)
+- [x] Flag controls whose name is a whole paragraph: a `long_name` friction signal for a click on a link or button whose name is over 120 characters (WCAG 2.4.4, 2.4.6)

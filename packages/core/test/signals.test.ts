@@ -32,6 +32,8 @@ import {
   detectFilenameNames,
   detectUrlNames,
   detectSymbolNames,
+  detectLongNames,
+  isLongName,
   isFileNameName,
   isUrlName,
   isSymbolName,
@@ -1550,5 +1552,52 @@ describe('symbol names', () => {
     const s = session([{ action: click(0) }]);
     const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('☰', 'button')] })) });
     expect(all.map((x) => x.kind)).toEqual(['symbol_name']);
+  });
+});
+
+describe('long names', () => {
+  const control = (name: string, role: string) => ({
+    mark: 0,
+    tag: 'a',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '#card',
+  });
+  const long = `Read the full story ${'about our year '.repeat(10)}`.trim();
+  const run = (name: string, role = 'link', ok = true, action: Action = click(0)) => {
+    const s = session([{ action, ok }]);
+    return detectLongNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(name, role)] })) });
+  };
+
+  it('measures the name after collapsing whitespace, in characters rather than code units', () => {
+    expect(isLongName('a'.repeat(120))).toBe(false);
+    expect(isLongName('a'.repeat(121))).toBe(true);
+    expect(isLongName(`${'a '.repeat(60)}\n\n  b`)).toBe(true);
+    expect(isLongName(`a${'  \n '.repeat(100)}b`)).toBe(false);
+    expect(isLongName('🔍'.repeat(120))).toBe(false);
+    expect(isLongName('🔍'.repeat(121))).toBe(true);
+  });
+
+  it('flags a clicked link or button with a very long name, once per element and page', () => {
+    const s = session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]);
+    const found = detectLongNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(long, 'link')] })) });
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'long_name', steps: [0, 1], weight: 1, target: { role: 'link', selector: '#card' } });
+    expect(found[0]?.detail).toContain('has a name over 120 characters long');
+    expect(found[1]?.steps).toEqual([2]);
+    expect(run(long, 'button')).toHaveLength(1);
+  });
+
+  it('ignores short and empty names, other roles, failed steps and typing, and joins the session signals', () => {
+    expect(run('Read the full story')).toEqual([]);
+    expect(run('')).toEqual([]);
+    expect(run(long, 'textbox')).toEqual([]);
+    expect(run(long, 'link', false)).toEqual([]);
+    expect(run(long, 'link', true, { action: 'type', mark: 0, text: 'x', think_aloud: 't' })).toEqual([]);
+    const s = session([{ action: click(0) }]);
+    const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(long, 'link')] })) });
+    expect(all.map((x) => x.kind)).toEqual(['long_name']);
   });
 });
