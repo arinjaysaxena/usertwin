@@ -33,6 +33,8 @@ import {
   detectUrlNames,
   detectSymbolNames,
   detectLongNames,
+  detectTruncatedNames,
+  isTruncatedName,
   isLongName,
   isFileNameName,
   isUrlName,
@@ -1599,5 +1601,53 @@ describe('long names', () => {
     const s = session([{ action: click(0) }]);
     const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(long, 'link')] })) });
     expect(all.map((x) => x.kind)).toEqual(['long_name']);
+  });
+});
+
+describe('truncated names', () => {
+  const control = (name: string, role: string) => ({
+    mark: 0,
+    tag: 'a',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '#teaser',
+  });
+  const cut = 'Our new pricing plans for small te\u2026';
+  const run = (name: string, role = 'link', ok = true, action: Action = click(0)) => {
+    const s = session([{ action, ok }]);
+    return detectTruncatedNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(name, role)] })) });
+  };
+
+  it('needs an ellipsis after at least three words', () => {
+    expect(isTruncatedName(cut)).toBe(true);
+    expect(isTruncatedName('Our new pricing plans for small te...')).toBe(true);
+    expect(isTruncatedName('  Our   new plans \u2026  ')).toBe(true);
+    expect(isTruncatedName('Read more\u2026')).toBe(false);
+    expect(isTruncatedName('Read more...')).toBe(false);
+    expect(isTruncatedName('Our new pricing plans')).toBe(false);
+    expect(isTruncatedName('Wait... what happened here')).toBe(false);
+    expect(isTruncatedName('... ... ...')).toBe(false);
+    expect(isTruncatedName('')).toBe(false);
+  });
+
+  it('flags a clicked link with a cut-off name, once per element and page', () => {
+    const s = session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]);
+    const found = detectTruncatedNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(cut, 'link')] })) });
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'truncated_name', steps: [0, 1], weight: 1, target: { role: 'link', selector: '#teaser' } });
+    expect(found[0]?.detail).toContain('cut off with an ellipsis');
+    expect(found[1]?.steps).toEqual([2]);
+  });
+
+  it('ignores buttons, whole names, failed steps and typing, and joins the session signals', () => {
+    expect(run(cut, 'button')).toEqual([]);
+    expect(run('Our new pricing plans')).toEqual([]);
+    expect(run(cut, 'link', false)).toEqual([]);
+    expect(run(cut, 'link', true, { action: 'type', mark: 0, text: 'x', think_aloud: 't' })).toEqual([]);
+    const s = session([{ action: click(0) }]);
+    const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(cut, 'link')] })) });
+    expect(all.map((x) => x.kind)).toEqual(['truncated_name']);
   });
 });

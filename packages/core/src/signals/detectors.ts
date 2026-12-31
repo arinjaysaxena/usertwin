@@ -27,6 +27,7 @@ export type SignalKind =
   | 'url_name'
   | 'symbol_name'
   | 'long_name'
+  | 'truncated_name'
   | 'locked_field'
   | 'toggle_flip'
   | 'stuck_toggle'
@@ -71,6 +72,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   url_name: 1,
   symbol_name: 1,
   long_name: 1,
+  truncated_name: 1,
   locked_field: 2,
   toggle_flip: 2,
   stuck_toggle: 2,
@@ -819,6 +821,41 @@ export function detectLongNames(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** Fewest words a link name needs before its trailing ellipsis counts as a cut-off, so "Read more..." stays a vague link. */
+export const TRUNCATED_NAME_MIN_WORDS = 3;
+
+/** True when a name ends in an ellipsis (`\u2026` or `...`) after at least {@link TRUNCATED_NAME_MIN_WORDS} words. */
+export function isTruncatedName(name: string): boolean {
+  const text = name.replace(/\s+/g, ' ').trim();
+  const match = /^(.*\S)\s*(?:\u2026|\.{3})$/su.exec(text);
+  if (!match?.[1]) return false;
+  return match[1].split(' ').filter((word) => /[\p{L}\p{N}]/u.test(word)).length >= TRUNCATED_NAME_MIN_WORDS;
+}
+
+/**
+ * A link was followed although its name stops mid-sentence with an ellipsis ("Our new pricing plans for sma\u2026"),
+ * typically a headline cut to a length limit by the server rather than by CSS, so the name read out by a
+ * screen reader or shown in a links list is incomplete and may not say where the link goes (WCAG 2.4.4).
+ * Buttons are left alone because a trailing ellipsis on a command ("Save as...") conventionally means a
+ * dialog opens. One signal per element and page, listing every click on it. Steps that failed to run are
+ * not counted.
+ */
+export function detectTruncatedNames(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (target?.role !== 'link' || !isTruncatedName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('truncated_name', g.steps, `${label(g.target)} has a name that is cut off with an ellipsis (${g.target.selector})`, g.target),
+  );
+}
+
 /**
  * A person tried to type into or choose from a field the page had locked (`disabled`, `aria-disabled`
  * or `readonly`), usually a value that looks editable but is not, or one that unlocks only after a
@@ -1494,6 +1531,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectUrlNames(session),
     ...detectSymbolNames(session),
     ...detectLongNames(session),
+    ...detectTruncatedNames(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
     ...detectStuckToggles(session),
