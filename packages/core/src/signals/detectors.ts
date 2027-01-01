@@ -28,6 +28,7 @@ export type SignalKind =
   | 'symbol_name'
   | 'long_name'
   | 'truncated_name'
+  | 'spelled_name'
   | 'locked_field'
   | 'toggle_flip'
   | 'stuck_toggle'
@@ -73,6 +74,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   symbol_name: 1,
   long_name: 1,
   truncated_name: 1,
+  spelled_name: 1,
   locked_field: 2,
   toggle_flip: 2,
   stuck_toggle: 2,
@@ -856,6 +858,38 @@ export function detectTruncatedNames(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** Fewest single letters in a row that make a name read as spelled out. */
+export const SPELLED_NAME_MIN_LETTERS = 4;
+
+/** True when a name is made only of single letters set apart by spaces ("S H O P  N O W"), at least {@link SPELLED_NAME_MIN_LETTERS} of them. */
+export function isSpelledName(name: string): boolean {
+  const letters = name.replace(/\s+/g, ' ').trim().split(' ');
+  return letters.length >= SPELLED_NAME_MIN_LETTERS && letters.every((l) => /^\p{L}$/u.test(l));
+}
+
+/**
+ * A link or button was clicked although its name is spelled out one letter at a time ("S H O P  N O W"),
+ * a letter-spacing effect made with real spaces, so a screen reader announces each letter on its own,
+ * a braille display shows a string of letters, and the name cannot be found by text or said by voice
+ * (WCAG 1.3.2, 2.4.6). Spacing done in CSS leaves the name intact and is not flagged. One signal per
+ * element and page, listing every click on it. Steps that failed to run are not counted.
+ */
+export function detectSpelledNames(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (!target || (target.role !== 'link' && target.role !== 'button') || !isSpelledName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('spelled_name', g.steps, `${label(g.target)} has a name spelled out one letter at a time (${g.target.selector})`, g.target),
+  );
+}
+
 /**
  * A person tried to type into or choose from a field the page had locked (`disabled`, `aria-disabled`
  * or `readonly`), usually a value that looks editable but is not, or one that unlocks only after a
@@ -1532,6 +1566,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectSymbolNames(session),
     ...detectLongNames(session),
     ...detectTruncatedNames(session),
+    ...detectSpelledNames(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
     ...detectStuckToggles(session),

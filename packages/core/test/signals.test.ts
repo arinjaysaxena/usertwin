@@ -34,6 +34,8 @@ import {
   detectSymbolNames,
   detectLongNames,
   detectTruncatedNames,
+  detectSpelledNames,
+  isSpelledName,
   isTruncatedName,
   isLongName,
   isFileNameName,
@@ -1649,5 +1651,54 @@ describe('truncated names', () => {
     const s = session([{ action: click(0) }]);
     const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(cut, 'link')] })) });
     expect(all.map((x) => x.kind)).toEqual(['truncated_name']);
+  });
+});
+
+describe('spelled-out names', () => {
+  const control = (name: string, role: string) => ({
+    mark: 0,
+    tag: 'a',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '#cta',
+  });
+  const spelled = 'S H O P  N O W';
+  const run = (name: string, role = 'link', ok = true, action: Action = click(0)) => {
+    const s = session([{ action, ok }]);
+    return detectSpelledNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(name, role)] })) });
+  };
+
+  it('needs four or more single letters set apart by spaces', () => {
+    expect(isSpelledName(spelled)).toBe(true);
+    expect(isSpelledName('  B U Y\n N O W ')).toBe(true);
+    expect(isSpelledName('\u00c9 \u00d1 \u00dc \u00d6')).toBe(true);
+    expect(isSpelledName('B U Y')).toBe(false);
+    expect(isSpelledName('SHOP NOW')).toBe(false);
+    expect(isSpelledName('S H O P now')).toBe(false);
+    expect(isSpelledName('1 2 3 4')).toBe(false);
+    expect(isSpelledName('A B C D E F G H I J K L')).toBe(true);
+    expect(isSpelledName('')).toBe(false);
+  });
+
+  it('flags a clicked link or button, once per element and page', () => {
+    const s = session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]);
+    const found = detectSpelledNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(spelled, 'button')] })) });
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'spelled_name', steps: [0, 1], weight: 1, target: { role: 'button', selector: '#cta' } });
+    expect(found[0]?.detail).toContain('spelled out one letter at a time');
+    expect(found[1]?.steps).toEqual([2]);
+    expect(run(spelled)).toHaveLength(1);
+  });
+
+  it('ignores other roles, whole names, failed steps and typing, and joins the session signals', () => {
+    expect(run(spelled, 'textbox')).toEqual([]);
+    expect(run('Shop now')).toEqual([]);
+    expect(run(spelled, 'link', false)).toEqual([]);
+    expect(run(spelled, 'link', true, { action: 'type', mark: 0, text: 'x', think_aloud: 't' })).toEqual([]);
+    const s = session([{ action: click(0) }]);
+    const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(spelled, 'link')] })) });
+    expect(all.map((x) => x.kind)).toEqual(['spelled_name']);
   });
 });

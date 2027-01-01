@@ -117,3 +117,4 @@ Rules for v1:
 - [x] Flag controls named with symbols only: a `symbol_name` friction signal for a click on a link or button whose name has no letter or digit, such as "×" or ">>" (WCAG 2.4.4, 4.1.2)
 - [x] Flag controls whose name is a whole paragraph: a `long_name` friction signal for a click on a link or button whose name is over 120 characters (WCAG 2.4.4, 2.4.6)
 - [x] Flag links whose name is cut off: a `truncated_name` friction signal for a followed link whose name ends in an ellipsis after at least three words (WCAG 2.4.4)
+- [x] Flag names spelled out letter by letter: a `spelled_name` friction signal for a click on a link or button whose name is single letters set apart by spaces, such as "S H O P  N O W" (WCAG 1.3.2, 2.4.6)
