@@ -34,7 +34,9 @@ import {
   detectSymbolNames,
   detectLongNames,
   detectTruncatedNames,
+  detectRepeatedNames,
   detectSpelledNames,
+  isRepeatedName,
   isSpelledName,
   isTruncatedName,
   isLongName,
@@ -1700,5 +1702,53 @@ describe('spelled-out names', () => {
     const s = session([{ action: click(0) }]);
     const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(spelled, 'link')] })) });
     expect(all.map((x) => x.kind)).toEqual(['spelled_name']);
+  });
+});
+
+describe('repeated names', () => {
+  const control = (name: string, role: string) => ({
+    mark: 0,
+    tag: 'a',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '#cta',
+  });
+  const run = (name: string, role = 'link', ok = true, action: Action = click(0)) => {
+    const s = session([{ action, ok }]);
+    return detectRepeatedNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(name, role)] })) });
+  };
+
+  it('needs the same words said two or more times over', () => {
+    expect(isRepeatedName('Shop Shop')).toBe(true);
+    expect(isRepeatedName('Read more  read MORE')).toBe(true);
+    expect(isRepeatedName('Buy buy buy')).toBe(true);
+    expect(isRepeatedName('Shop')).toBe(false);
+    expect(isRepeatedName('Shop now')).toBe(false);
+    expect(isRepeatedName('Read more read less')).toBe(false);
+    expect(isRepeatedName('Back to back')).toBe(false);
+    expect(isRepeatedName('>> >>')).toBe(false);
+    expect(isRepeatedName('')).toBe(false);
+  });
+
+  it('flags a clicked link or button, once per element and page', () => {
+    const s = session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]);
+    const found = detectRepeatedNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('Shop Shop', 'button')] })) });
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'repeated_name', steps: [0, 1], weight: 1, target: { role: 'button', selector: '#cta' } });
+    expect(found[0]?.detail).toContain('repeats the same words');
+    expect(found[1]?.steps).toEqual([2]);
+    expect(run('Shop Shop')).toHaveLength(1);
+  });
+
+  it('ignores other roles, single names, failed steps and typing, and joins the session signals', () => {
+    expect(run('Shop Shop', 'textbox')).toEqual([]);
+    expect(run('Shop now')).toEqual([]);
+    expect(run('Shop Shop', 'link', false)).toEqual([]);
+    expect(run('Shop Shop', 'link', true, { action: 'type', mark: 0, text: 'x', think_aloud: 't' })).toEqual([]);
+    const s = session([{ action: click(0) }]);
+    const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('Shop Shop', 'link')] })) });
+    expect(all.map((x) => x.kind)).toEqual(['repeated_name']);
   });
 });

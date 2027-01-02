@@ -29,6 +29,7 @@ export type SignalKind =
   | 'long_name'
   | 'truncated_name'
   | 'spelled_name'
+  | 'repeated_name'
   | 'locked_field'
   | 'toggle_flip'
   | 'stuck_toggle'
@@ -75,6 +76,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   long_name: 1,
   truncated_name: 1,
   spelled_name: 1,
+  repeated_name: 1,
   locked_field: 2,
   toggle_flip: 2,
   stuck_toggle: 2,
@@ -890,6 +892,41 @@ export function detectSpelledNames(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** True when a name is one run of words said two or more times over ("Shop Shop", "Read more read more"), ignoring case and spacing. */
+export function isRepeatedName(name: string): boolean {
+  const words = name.toLowerCase().split(/\s+/).filter(Boolean);
+  const n = words.length;
+  for (let unit = 1; unit <= n / 2; unit++) {
+    if (n % unit !== 0) continue;
+    const head = words.slice(0, unit);
+    if (!head.some((w) => /[\p{L}\p{N}]/u.test(w))) continue;
+    if (words.every((w, i) => w === head[i % unit])) return true;
+  }
+  return false;
+}
+
+/**
+ * A link or button was clicked although its name says the same words twice or more ("Shop Shop"), typically
+ * visible text and hidden text both left in the name, so a screen reader reads it out again and again and
+ * a voice command has to repeat it (WCAG 2.4.6, 2.5.3). One signal per element and page, listing every
+ * click on it. Steps that failed to run are not counted.
+ */
+export function detectRepeatedNames(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (!target || (target.role !== 'link' && target.role !== 'button') || !isRepeatedName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('repeated_name', g.steps, `${label(g.target)} has a name that repeats the same words (${g.target.selector})`, g.target),
+  );
+}
+
 /**
  * A person tried to type into or choose from a field the page had locked (`disabled`, `aria-disabled`
  * or `readonly`), usually a value that looks editable but is not, or one that unlocks only after a
@@ -1567,6 +1604,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectLongNames(session),
     ...detectTruncatedNames(session),
     ...detectSpelledNames(session),
+    ...detectRepeatedNames(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
     ...detectStuckToggles(session),

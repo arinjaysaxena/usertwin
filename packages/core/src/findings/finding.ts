@@ -182,6 +182,7 @@ const SIGNAL_PHRASES: Readonly<Record<SignalKind, string>> = {
   long_name: 'the link or button name is a whole paragraph, which a screen reader reads out in full each time',
   truncated_name: 'the link name is cut off with an ellipsis, so what a screen reader reads out is incomplete',
   spelled_name: 'the link or button name is spelled out one letter at a time, so a screen reader announces each letter on its own',
+  repeated_name: 'the link or button name says the same words twice or more, so a screen reader reads it out again and again',
   locked_field: 'the field is locked but people try to edit it',
   toggle_flip: 'people flip the switch back and forth and cannot tell what it does',
   stuck_toggle: 'the control looks like a toggle but does not change when clicked',
