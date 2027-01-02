@@ -6,6 +6,7 @@
 - The cross-engine CI job no longer times out on a cold WebKit start: the engine suite runs with a 30 s test timeout and a 60 s hook timeout instead of vitest's 5 s default.
 
 ### Added
+- Links and buttons named in capitals: a new `shouting_name` friction signal (weight 1) for a link or button that was clicked although its name is at least three words and twelve letters with no lowercase letter, such as "SUBSCRIBE TO OUR NEWSLETTER TODAY". Short labels like "SIGN IN" and capitals applied in CSS are not flagged.
 - Links and buttons with a repeating name: a new `repeated_name` friction signal (weight 1) for a link or button that was clicked although its name says the same words twice or more, such as "Shop Shop", which a screen reader reads out again and again.
 - Links and buttons with a spelled-out name: a new `spelled_name` friction signal (weight 1) for a link or button that was clicked although its name is single letters set apart by spaces, such as "S H O P  N O W" (at least four letters), which a screen reader announces one letter at a time. Spacing done in CSS is not flagged.
 - Links with a cut-off name: a new `truncated_name` friction signal (weight 1) for a link that was followed although its name ends in an ellipsis after at least three words, such as "Our new pricing plans for small te…", so the name a screen reader reads out or a links list shows is incomplete (WCAG 2.4.4). Buttons are skipped ("Save as…" opens a dialog) and "Read more…" stays a vague link.

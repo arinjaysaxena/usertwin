@@ -30,6 +30,7 @@ export type SignalKind =
   | 'truncated_name'
   | 'spelled_name'
   | 'repeated_name'
+  | 'shouting_name'
   | 'locked_field'
   | 'toggle_flip'
   | 'stuck_toggle'
@@ -77,6 +78,7 @@ export const SIGNAL_WEIGHTS: Readonly<Record<SignalKind, number>> = {
   truncated_name: 1,
   spelled_name: 1,
   repeated_name: 1,
+  shouting_name: 1,
   locked_field: 2,
   toggle_flip: 2,
   stuck_toggle: 2,
@@ -927,6 +929,42 @@ export function detectRepeatedNames(session: Trajectory): FrictionSignal[] {
   );
 }
 
+/** Fewest words and letters a name needs before being in capitals counts as shouting. */
+export const SHOUTING_NAME_MIN_WORDS = 3;
+export const SHOUTING_NAME_MIN_LETTERS = 12;
+
+/** True when a name of at least {@link SHOUTING_NAME_MIN_WORDS} words and {@link SHOUTING_NAME_MIN_LETTERS} letters has no lowercase letter ("SUBSCRIBE TO OUR NEWSLETTER TODAY"). */
+export function isShoutingName(name: string): boolean {
+  const words = name.split(/\s+/).filter((w) => /\p{L}/u.test(w));
+  if (words.length < SHOUTING_NAME_MIN_WORDS) return false;
+  const letters = name.match(/\p{L}/gu) ?? [];
+  if (letters.length < SHOUTING_NAME_MIN_LETTERS) return false;
+  return letters.every((l) => l === l.toUpperCase()) && letters.some((l) => l !== l.toLowerCase());
+}
+
+/**
+ * A link or button was clicked although its name is a whole sentence in capitals ("SUBSCRIBE TO OUR
+ * NEWSLETTER TODAY"), which is harder to read, is often spelled out letter by letter by screen readers
+ * and reads as shouting (WCAG 3.1.5 advisory, 2.4.6). Short labels such as "SIGN IN" and initialisms
+ * are left alone, and capitals applied in CSS leave the name intact and are not flagged. One signal per
+ * element and page, listing every click on it. Steps that failed to run are not counted.
+ */
+export function detectShoutingNames(session: Trajectory): FrictionSignal[] {
+  const groups = new Map<string, { steps: number[]; target: SignalTarget }>();
+  for (const step of session.steps) {
+    if (!step.outcome.ok || step.action.action !== 'click') continue;
+    const target = targetOf(step);
+    if (!target || (target.role !== 'link' && target.role !== 'button') || !isShoutingName(target.name)) continue;
+    const key = `${pathOf(step.url)}\u0000${target.selector}`;
+    const group = groups.get(key) ?? { steps: [], target };
+    group.steps.push(step.index);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((g) =>
+    signal('shouting_name', g.steps, `${label(g.target)} has a name written entirely in capitals (${g.target.selector})`, g.target),
+  );
+}
+
 /**
  * A person tried to type into or choose from a field the page had locked (`disabled`, `aria-disabled`
  * or `readonly`), usually a value that looks editable but is not, or one that unlocks only after a
@@ -1605,6 +1643,7 @@ export function detectSignals(session: Trajectory, options: Partial<DetectorOpti
     ...detectTruncatedNames(session),
     ...detectSpelledNames(session),
     ...detectRepeatedNames(session),
+    ...detectShoutingNames(session),
     ...detectLockedFields(session),
     ...detectToggleFlips(session),
     ...detectStuckToggles(session),

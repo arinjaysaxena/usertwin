@@ -119,3 +119,4 @@ Rules for v1:
 - [x] Flag links whose name is cut off: a `truncated_name` friction signal for a followed link whose name ends in an ellipsis after at least three words (WCAG 2.4.4)
 - [x] Flag names spelled out letter by letter: a `spelled_name` friction signal for a click on a link or button whose name is single letters set apart by spaces, such as "S H O P  N O W" (WCAG 1.3.2, 2.4.6)
 - [x] Flag names that repeat themselves: a `repeated_name` friction signal for a click on a link or button whose name says the same words twice or more, such as "Shop Shop" (WCAG 2.4.6, 2.5.3)
+- [x] Flag names written in capitals: a `shouting_name` friction signal for a click on a link or button whose name is a whole sentence with no lowercase letter (WCAG 3.1.5 advisory, 2.4.6)

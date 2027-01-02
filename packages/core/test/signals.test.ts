@@ -35,6 +35,8 @@ import {
   detectLongNames,
   detectTruncatedNames,
   detectRepeatedNames,
+  detectShoutingNames,
+  isShoutingName,
   detectSpelledNames,
   isRepeatedName,
   isSpelledName,
@@ -1750,5 +1752,57 @@ describe('repeated names', () => {
     const s = session([{ action: click(0) }]);
     const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('Shop Shop', 'link')] })) });
     expect(all.map((x) => x.kind)).toEqual(['repeated_name']);
+  });
+});
+
+describe('shouting names', () => {
+  const control = (name: string, role: string) => ({
+    mark: 0,
+    tag: 'a',
+    role,
+    name,
+    state: {},
+    box: { x: 0, y: 0, w: 1, h: 1 },
+    selector: '#cta',
+  });
+  const run = (name: string, role = 'link', ok = true, action: Action = click(0)) => {
+    const s = session([{ action, ok }]);
+    return detectShoutingNames({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control(name, role)] })) });
+  };
+
+  it('needs a whole sentence with no lowercase letter', () => {
+    expect(isShoutingName('SUBSCRIBE TO OUR NEWSLETTER TODAY')).toBe(true);
+    expect(isShoutingName('  GET   YOUR FREE QUOTE NOW! ')).toBe(true);
+    expect(isShoutingName('ÜBER UNSERE ANGEBOTE ERFAHREN')).toBe(true);
+    expect(isShoutingName('SIGN IN')).toBe(false);
+    expect(isShoutingName('GO TO US')).toBe(false);
+    expect(isShoutingName('Subscribe to our newsletter today')).toBe(false);
+    expect(isShoutingName('SUBSCRIBE TO our NEWSLETTER')).toBe(false);
+    expect(isShoutingName('日本語 の 名前 です 本当に')).toBe(false);
+    expect(isShoutingName('1 2 3 4 5 6 7 8 9 10 11 12')).toBe(false);
+    expect(isShoutingName('')).toBe(false);
+  });
+
+  it('flags a clicked link or button, once per element and page', () => {
+    const s = session([{ action: click(0) }, { action: click(0) }, { action: click(0), url: 'http://x/b' }]);
+    const found = detectShoutingNames({
+      ...s,
+      steps: s.steps.map((step) => ({ ...step, marks: [control('BUY YOUR TICKETS ONLINE NOW', 'button')] })),
+    });
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ kind: 'shouting_name', steps: [0, 1], weight: 1, target: { role: 'button', selector: '#cta' } });
+    expect(found[0]?.detail).toContain('entirely in capitals');
+    expect(found[1]?.steps).toEqual([2]);
+    expect(run('BUY YOUR TICKETS ONLINE NOW')).toHaveLength(1);
+  });
+
+  it('ignores other roles, normal names, failed steps and typing, and joins the session signals', () => {
+    expect(run('BUY YOUR TICKETS ONLINE NOW', 'textbox')).toEqual([]);
+    expect(run('Buy your tickets online now')).toEqual([]);
+    expect(run('BUY YOUR TICKETS ONLINE NOW', 'link', false)).toEqual([]);
+    expect(run('BUY YOUR TICKETS ONLINE NOW', 'link', true, { action: 'type', mark: 0, text: 'x', think_aloud: 't' })).toEqual([]);
+    const s = session([{ action: click(0) }]);
+    const all = detectSignals({ ...s, steps: s.steps.map((step) => ({ ...step, marks: [control('BUY YOUR TICKETS ONLINE NOW', 'link')] })) });
+    expect(all.map((x) => x.kind)).toEqual(['shouting_name']);
   });
 });
